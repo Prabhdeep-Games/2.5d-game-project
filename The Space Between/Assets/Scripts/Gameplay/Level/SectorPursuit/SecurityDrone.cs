@@ -7,12 +7,15 @@ namespace TheSpaceBetween
     /// A placeholder security drone that hunts the protagonist through Sector Pursuit. It flies along a DroneRoute, so it
     /// never has to find a way around anything, and it is moved directly, with no collider and no physics.
     ///
-    /// - Dormant until Activate, hidden in its hatch.
+    /// - Dormant, hidden in its hatch, until Reveal or Activate.
+    /// - Revealing: comes down out of the hatch while the protagonist still has no control (the intercom), sweeping its
+    ///   light, so the player sees who they will be running from. It never catches anyone while revealing.
     /// - Searching: drifts along the route sweeping its light, until the player is within Detect Range with a clear line
     ///   of sight (and at least Min Search Seconds have passed).
     /// - Pursuing: follows at Pursuit Speed, a little slower than the player's run and a little faster than the walk, so
-    ///   running pulls away and walking or stopping lets it close in. More than Leash Gap behind and out of the camera's
-    ///   view it catches up quickly, so it is never left far behind and is never seen jumping forward.
+    ///   running pulls away and walking or stopping lets it close in. More than Leash Gap behind it keeps up at Chase
+    ///   Speed (just above the run) while in view, so it stays on screen behind the player, and catches up quickly only
+    ///   while out of the camera's view, so it is never seen jumping forward.
     /// - Within Capture Gap of the player for Capture Seconds, it catches them: the player's room fails with the title
     ///   CONTAINED, and the drone goes back behind the room's start while the view is dark.
     /// - Trailing: once the player is past Capture Until (climbing the shaft), it follows up the route without catching,
@@ -28,6 +31,7 @@ namespace TheSpaceBetween
         public enum DroneState
         {
             Dormant,
+            Revealing,
             Searching,
             Pursuing,
             Trailing,
@@ -84,11 +88,14 @@ namespace TheSpaceBetween
         [Tooltip("Speed while pursuing, in units per second. The player walks at 6 and runs at 7.6.")]
         [SerializeField, Min(0f)] private float pursuitSpeed = 6.6f;
 
+        [Tooltip("Speed while further back than Leash Gap but in view: a little faster than the player's run of 7.6, so the drone stays on screen behind a running player.")]
+        [SerializeField, Min(0f)] private float chaseSpeed = 8.2f;
+
         [Tooltip("Speed while catching up out of view.")]
         [SerializeField, Min(0f)] private float catchUpSpeed = 11f;
 
-        [Tooltip("Further behind than this, and out of view, the drone catches up.")]
-        [SerializeField, Min(1f)] private float leashGap = 9f;
+        [Tooltip("Further behind than this the drone speeds up: Chase Speed in view, Catch Up Speed out of view.")]
+        [SerializeField, Min(1f)] private float leashGap = 7f;
 
         [Tooltip("The drone catches the player when it is this close along the route...")]
         [SerializeField, Min(0.1f)] private float captureGap = 2.5f;
@@ -111,7 +118,7 @@ namespace TheSpaceBetween
         [SerializeField, Min(0f)] private float exitSpeed = 7f;
 
         [Tooltip("At the endpoint, a drone further back than this (plus 8) waits this far behind instead, out of view.")]
-        [SerializeField, Min(0f)] private float holdBehind = 22f;
+        [SerializeField, Min(0f)] private float holdBehind = 28f;
 
         //==================== MOTION =====================
         [Header("Motion")]
@@ -124,6 +131,12 @@ namespace TheSpaceBetween
         //==================== DEBUG =====================
         [Header("Debug")]
         [SerializeField] private bool logDrone;
+
+        [Header("Reveal")]
+        [Tooltip("How far along the route the drone comes while revealing (down out of the hatch).")]
+        [SerializeField, Min(0f)] private float revealDistance = 6.2f;
+
+        [SerializeField, Min(0f)] private float revealSpeed = 2.2f;
 
         [ReadOnly, SerializeField] private DroneState state = DroneState.Dormant;
         [ReadOnly, SerializeField] private float routeDistance;
@@ -205,6 +218,10 @@ namespace TheSpaceBetween
 
             switch (state)
             {
+                case DroneState.Revealing:
+                    routeDistance = Mathf.MoveTowards(routeDistance, Mathf.Min(revealDistance, Mathf.Max(playerDistance - slotBehind - captureGap, routeDistance)), revealSpeed * dt);
+                    AimLight();
+                    break;
                 case DroneState.Searching:
                     Search(dt);
                     break;
@@ -223,17 +240,39 @@ namespace TheSpaceBetween
         }
 
         //==================== CONTROL =====================
-        /// <summary>Wakes the drone: it leaves its hatch and starts searching.</summary>
-        public void Activate()
+        /// <summary>Brings the drone down out of its hatch, in view, without hunting yet.</summary>
+        public void Reveal()
         {
             if (state != DroneState.Dormant)
             {
                 return;
             }
 
+            SetState(DroneState.Revealing);
+            SetLight(true);
+            PlayHum();
+        }
+
+        /// <summary>Starts the hunt: the drone searches for the player, then pursues.</summary>
+        public void Activate()
+        {
+            if (state != DroneState.Dormant && state != DroneState.Revealing)
+            {
+                return;
+            }
+
+            bool wasDormant = state == DroneState.Dormant;
             SetState(DroneState.Searching);
             SetLight(true);
-            if (humSlot != null && humSlot.clip != null)
+            if (wasDormant)
+            {
+                PlayHum();
+            }
+        }
+
+        private void PlayHum()
+        {
+            if (humSlot != null && humSlot.clip != null && !humSlot.isPlaying)
             {
                 humSlot.Play();
             }
@@ -320,7 +359,7 @@ namespace TheSpaceBetween
             }
 
             float wanted = playerDistance - slotBehind;
-            float speed = gap - slotBehind > leashGap && !IsVisible() ? catchUpSpeed : pursuitSpeed;
+            float speed = gap - slotBehind > leashGap ? (IsVisible() ? chaseSpeed : catchUpSpeed) : pursuitSpeed;
             routeDistance = Mathf.Min(routeDistance + speed * dt, Mathf.Max(wanted - 0.5f, routeDistance));
             AimLight();
 
@@ -405,7 +444,7 @@ namespace TheSpaceBetween
         // The view is dark while a room restarts, so the drone simply waits behind the room's start again.
         private void OnRoomReset(RoomReset room)
         {
-            if (state == DroneState.Dormant || state == DroneState.Gone || state == DroneState.Holding || state == DroneState.Exiting)
+            if (state == DroneState.Dormant || state == DroneState.Revealing || state == DroneState.Gone || state == DroneState.Holding || state == DroneState.Exiting)
             {
                 return;
             }

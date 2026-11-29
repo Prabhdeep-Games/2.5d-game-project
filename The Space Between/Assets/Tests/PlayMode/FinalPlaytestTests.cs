@@ -900,7 +900,7 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual("Left stick", pad("Move"));
             Assert.AreEqual("A / Cross", pad("Jump"));
             Assert.AreEqual("L3 (left stick press)", pad("Run"));
-            Assert.AreEqual("not set", pad("Slide"), "Slide has no gamepad binding yet, and the overview says so.");
+            Assert.AreEqual("B / Circle", pad("Slide"), "Slide has a gamepad binding (East).");
             Assert.AreEqual("X / Square", pad("Swap"));
             Assert.AreEqual("Right stick", pad("Aim"));
             Assert.AreEqual("X / Square", pad("Use"));

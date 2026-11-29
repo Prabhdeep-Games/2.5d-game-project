@@ -880,8 +880,9 @@ MonoBehaviour:
   detectRange: 20
   minSearchSeconds: 1.5
   pursuitSpeed: 6.6
+  chaseSpeed: 8.2
   catchUpSpeed: 11
-  leashGap: 9
+  leashGap: 7
   captureGap: 2.5
   captureSeconds: 1
   captureUntil: Infinity
@@ -889,10 +890,12 @@ MonoBehaviour:
   trailGap: 12
   trailSpeed: 6.5
   exitSpeed: 7
-  holdBehind: 22
+  holdBehind: 28
   bob: 0.12
   reachDown: 1.2
   logDrone: 0
+  revealDistance: 6.2
+  revealSpeed: 2.2
   state: 0
   routeDistance: 0
   playerDistance: 0

@@ -54,12 +54,12 @@ namespace TheSpaceBetween
         [SerializeField] private string menuScene = "MainMenu";
 
         [Tooltip("The first level, which New Game loads. Must be in Build Settings.")]
-        [SerializeField] private string gameScene = "L01_TestingChamber";
+        [SerializeField] private string gameScene = "L00_Opening";
 
         [Tooltip("The levels in play order. Continue starts at the furthest of them reached; a scene not listed here only saves when there is no other progress.")]
         [SerializeField] private string[] levelOrder =
         {
-            "L01_TestingChamber", "L02_ResearchFacility", "L03_ObservationSection", "L04_ContainmentWing",
+            "L00_Opening", "L01_SectorPursuit", "L02_ResearchFacility", "L03_ObservationSection", "L04_ContainmentWing",
             "L05_ContainmentBreach", "L06_CentralCore", "L07_Ascent", "L08_Exterior"
         };
 
@@ -655,6 +655,9 @@ namespace TheSpaceBetween
                 Play(positionLostClip);
             }
 
+            // A failure can name itself, such as CONTAINED when the drones catch the player; otherwise it is POSITION LOST.
+            string title = afterHazard && !string.IsNullOrEmpty(room.FailureTitle) ? room.FailureTitle : positionLostText;
+            room.ClearFailureTitle();
             SetState(afterHazard ? "Position lost" : "Restarting room");
             FadeTo(fader, 1f, darken);
             yield return WaitReal(darken);
@@ -664,7 +667,7 @@ namespace TheSpaceBetween
 
             if (afterHazard && holdSeconds > 0f)
             {
-                ShowMessage(positionLostText, null, 0.25f, false);
+                ShowMessage(title, null, 0.25f, false);
                 yield return WaitReal(holdSeconds);
                 HideMessage(0.25f);
                 yield return WaitReal(0.25f);

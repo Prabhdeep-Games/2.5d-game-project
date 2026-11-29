@@ -7599,7 +7599,7 @@ Transform:
   m_GameObject: {fileID: 384146210}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 12.2, y: 0, z: 0}
+  m_LocalPosition: {x: 7, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -15748,7 +15748,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.OpeningSequence
   player: {fileID: 300142503}
   controls: {fileID: 1464153221}
-  startRadius: 6
+  startRadius: 2.5
   carriage: {fileID: 772999003}
   transportSpeed: 1.6
   transportCamera: {fileID: 1955637769}
@@ -40378,7 +40378,7 @@ Transform:
   m_GameObject: {fileID: 2101942124}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 12.6, y: 0, z: 0}
+  m_LocalPosition: {x: 7.4, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

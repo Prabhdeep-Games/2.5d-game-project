@@ -218,7 +218,7 @@ MonoBehaviour:
   gameScene: L00_Opening
   levelOrder:
   - L00_Opening
-  - L01_TestingChamber
+  - L01_SectorPursuit
   - L02_ResearchFacility
   - L03_ObservationSection
   - L04_ContainmentWing

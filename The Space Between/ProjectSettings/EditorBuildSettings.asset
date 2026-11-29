@@ -12,8 +12,8 @@ EditorBuildSettings:
     path: Assets/Scenes/Final Levels/L00_Opening.unity
     guid: 35e2e3b3dc5666544bf0b852fcb11790
   - enabled: 1
-    path: Assets/Scenes/Final Levels/L01_TestingChamber.unity
-    guid: ea166c4c8afd1424dbd617c5de051b73
+    path: Assets/Scenes/Final Levels/L01_SectorPursuit.unity
+    guid: f93e798f62aadce40971d4e2cfe9c85b
   - enabled: 1
     path: Assets/Scenes/Final Levels/L02_ResearchFacility.unity
     guid: a8ab5048f5c545f488f2ec46e3d69266
