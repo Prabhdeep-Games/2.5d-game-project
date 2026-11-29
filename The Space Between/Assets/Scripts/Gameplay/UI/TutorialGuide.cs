@@ -51,7 +51,18 @@ namespace TheSpaceBetween
             Move,
             Run,
             Slide,
-            Jump
+            Jump,
+            WallJump
+        }
+
+        /// <summary>
+        /// Something in the level that decides when a hint may show, such as a sequence waiting for the player at a wall.
+        /// Put a component that implements it in a hint's Only While field.
+        /// </summary>
+        public interface IHintCondition
+        {
+            /// <summary>True while the hint with this name may show.</summary>
+            bool IsHintWanted(string hintName);
         }
 
         /// <summary>One line of contextual guidance.</summary>
@@ -93,6 +104,12 @@ namespace TheSpaceBetween
 
             [Tooltip("Uses the security amber accent instead of the usual text colour.")]
             public bool security;
+            [Tooltip("Optional: a component that implements TutorialGuide.IHintCondition; the hint shows only while it says so.")]
+            public MonoBehaviour onlyWhile;
+            [Tooltip("The key pulses gently, to draw the eye to it.")]
+            public bool blinkKey;
+            [Tooltip("The hint stands beside the character instead of at the top of the screen.")]
+            public bool nearPlayer;
 
             [NonSerialized] public bool done;
         }
@@ -181,6 +198,18 @@ namespace TheSpaceBetween
         private bool hintIsSecurity;
         private readonly Dictionary<RoomReset, System.Action> resetListeners = new Dictionary<RoomReset, System.Action>();
         private int jumpedFrame = -10;
+        private int wallJumpedFrame = -10;
+        private RectTransform hintPanel;
+        private RectTransform canvasRect;
+        private Hint currentHint;
+        private Hint shownHintSource;
+        private string shownRawText;
+        private bool hintPlacedNearPlayer;
+
+        // Where a hint beside the character sits, in reference pixels from the character's screen point.
+        private static readonly Vector2 NearPlayerOffset = new Vector2(0f, 170f);
+        private const float BlinkPeriod = 1.1f;
+        private const float BlinkLowest = 0.35f;
 
         //==================== READ ACCESS =====================
         /// <summary>True while a Facility UI screen or sequence covers the game; the hints stay hidden until it ends.</summary>
@@ -246,6 +275,7 @@ namespace TheSpaceBetween
             if (player != null)
             {
                 player.Jumped += OnJumped;
+                player.WallJumped += OnWallJumped;
             }
 
             foreach (Hint hint in hints)
@@ -265,6 +295,7 @@ namespace TheSpaceBetween
             if (player != null)
             {
                 player.Jumped -= OnJumped;
+                player.WallJumped -= OnWallJumped;
             }
 
             foreach (KeyValuePair<RoomReset, System.Action> pair in resetListeners)
@@ -286,6 +317,23 @@ namespace TheSpaceBetween
         private void OnJumped(bool fromWall)
         {
             jumpedFrame = Time.frameCount;
+        }
+
+        private void OnWallJumped()
+        {
+            wallJumpedFrame = Time.frameCount;
+        }
+
+        /// <summary>Lets every hint whose name is listed show again, for example after a sequence has put the player back.</summary>
+        public void Rearm(params string[] hintNames)
+        {
+            foreach (Hint hint in hints)
+            {
+                if (Array.IndexOf(hintNames, hint.name) >= 0)
+                {
+                    hint.done = false;
+                }
+            }
         }
 
         // A restarted room teaches again from the start; its hints are re-checked from the player's new place next frame.
@@ -336,19 +384,24 @@ namespace TheSpaceBetween
             bool intro = !finished && current == null && inFirstRoom && Time.unscaledTime - startTime < introSeconds;
             if (intro)
             {
+                currentHint = null;
                 SetHint("Intro", introText, false);
             }
             else if (current != null)
             {
+                currentHint = current;
                 SetHint(current.name, current.text, current.security);
             }
             else
             {
+                currentHint = null;
                 SetHint(null, null, false);
             }
 
             Fade(endGroup, finished && !string.IsNullOrEmpty(endText));
             AnimateHint();
+            PlaceHint();
+            BlinkKey();
         }
 
         //==================== HINTS =====================
@@ -377,6 +430,11 @@ namespace TheSpaceBetween
                 }
 
                 if (hint.hideWhenKeyMissing && Fill(hint.text, device, keyColor).Contains(NotSet))
+                {
+                    continue;
+                }
+
+                if (hint.onlyWhile != null && (!(hint.onlyWhile is IHintCondition condition) || !condition.IsHintWanted(hint.name)))
                 {
                     continue;
                 }
@@ -426,6 +484,8 @@ namespace TheSpaceBetween
                     return player.IsRunning && player.IsGrounded && player.Speed > 6.5f;
                 case PlayerAction.Slide:
                     return player.IsSliding;
+                case PlayerAction.WallJump:
+                    return Time.frameCount - wallJumpedFrame <= 1;
                 default:
                     return Time.frameCount - jumpedFrame <= 1;
             }
@@ -448,6 +508,8 @@ namespace TheSpaceBetween
                 if (hintGroup.alpha <= 0f)
                 {
                     shownHint = wantedHint;
+                    shownHintSource = currentHint;
+                    shownRawText = currentHint != null ? currentHint.text : null;
                     hintLabel.text = shownHint ?? string.Empty;
                     hintLabel.color = hintIsSecurity ? securityColor : textColor;
                 }
@@ -456,6 +518,57 @@ namespace TheSpaceBetween
             }
 
             hintGroup.alpha = Mathf.MoveTowards(hintGroup.alpha, shownHint != null ? 1f : 0f, step);
+        }
+
+        // A hint marked Near Player stands just above the character on screen; every other hint sits at the top centre.
+        private void PlaceHint()
+        {
+            bool near = shownHintSource != null && shownHintSource.nearPlayer && shownHint != null;
+            Camera view = Camera.main;
+            if (near && view != null && canvasRect != null)
+            {
+                Vector3 screen = view.WorldToScreenPoint(player.transform.position + Vector3.up * 1.2f);
+                if (screen.z > 0f && RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screen, null, out Vector2 local))
+                {
+                    hintPanel.anchorMin = hintPanel.anchorMax = new Vector2(0.5f, 0.5f);
+                    hintPanel.pivot = new Vector2(0.5f, 0f);
+                    hintPanel.anchoredPosition = local + NearPlayerOffset;
+                    hintPlacedNearPlayer = true;
+                    return;
+                }
+            }
+
+            if (hintPlacedNearPlayer)
+            {
+                hintPanel.anchorMin = hintPanel.anchorMax = new Vector2(0.5f, 1f);
+                hintPanel.pivot = new Vector2(0.5f, 1f);
+                hintPanel.anchoredPosition = new Vector2(0f, -36f);
+                hintPlacedNearPlayer = false;
+            }
+        }
+
+        // A hint marked Blink Key pulses its key softly while it is fully shown. The text itself never changes, only the key's opacity.
+        private void BlinkKey()
+        {
+            if (shownHintSource == null || !shownHintSource.blinkKey || shownHint == null || shownRawText == null || shownHint != wantedHint)
+            {
+                return;
+            }
+
+            float wave = 0.5f + 0.5f * Mathf.Cos(Time.unscaledTime * Mathf.PI * 2f / BlinkPeriod);
+            Color tint = shownHintSource.security ? securityColor : keyColor;
+            tint.a = Mathf.Lerp(BlinkLowest, 1f, wave);
+            hintLabel.text = FillWithAlpha(shownRawText, device, tint);
+        }
+
+        private string FillWithAlpha(string text, InputDevice forDevice, Color keyTint)
+        {
+            return Token.Replace(text, match =>
+            {
+                string token = match.Groups[1].Value;
+                Color tint = token == "Swap" ? swapColor : keyTint;
+                return $"<b><color=#{ColorUtility.ToHtmlStringRGBA(tint)}>{KeyLabel(token, forDevice)}</color></b>";
+            });
         }
 
         private void Fade(CanvasGroup group, bool visible)
@@ -696,7 +809,8 @@ namespace TheSpaceBetween
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            RectTransform hintPanel = Panel("Hint", canvasObject.transform, new Vector2(0.5f, 1f), new Vector2(0f, -36f), 1100f, out hintGroup);
+            canvasRect = (RectTransform)canvasObject.transform;
+            hintPanel = Panel("Hint", canvasObject.transform, new Vector2(0.5f, 1f), new Vector2(0f, -36f), 1100f, out hintGroup);
             hintLabel = MakeText(hintPanel, hintFontSize, textColor, TextAnchor.MiddleCenter, 1064f);
             hintGroup.alpha = 0f;
 

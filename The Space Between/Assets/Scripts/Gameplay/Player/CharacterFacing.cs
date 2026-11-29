@@ -44,6 +44,14 @@ namespace TheSpaceBetween
         /// <summary>The way the character is turning toward: +1 is along +X, -1 is along -X.</summary>
         public float TargetSign => targetSign;
 
+        /// <summary>Faces the character one way at once (+1 along +X, -1 along -X), for a sequence that puts the player back.</summary>
+        public void SnapTo(float sign)
+        {
+            targetSign = sign > 0f ? 1f : -1f;
+            yaw = targetSign > 0f ? FacingRightYaw : FacingLeftYaw;
+            transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+
         //==================== LIFECYCLE =====================
         private void Awake()
         {

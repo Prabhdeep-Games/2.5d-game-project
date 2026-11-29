@@ -8,8 +8,9 @@ namespace TheSpaceBetween
     /// It pulls the camera back a little and turns on the Position Composer's look ahead, then eases both back
     /// to the normal framing when the player is on the ground again.
     ///
-    /// It also adds the extra distance of any CameraZone the player is in (a vertical shaft, for example), so this
-    /// stays the only script that sets the camera distance.
+    /// It also adds the extra distance of any CameraZone the player is in (a vertical shaft, for example), and any
+    /// authored pulse (a brief push in or pull back for a story moment, see Pulse), so this stays the only script that
+    /// sets the camera distance.
     ///
     /// Put this on the CinemachineCamera object that has the Position Composer.
     /// </summary>
@@ -46,14 +47,92 @@ namespace TheSpaceBetween
         [Tooltip("Extra distance currently added by Camera Zones.")]
         [ReadOnly, SerializeField] private float zoneDistance;
 
+        [Tooltip("Extra distance currently added by pulses. Negative is closer.")]
+        [ReadOnly, SerializeField] private float pulseDistance;
+
+        private struct PulseShape
+        {
+            public float Amount;
+            public float Start;
+            public float In;
+            public float Hold;
+            public float Out;
+        }
+
         private CinemachineCamera cinemachineCamera;
         private CinemachinePositionComposer composer;
         private float baseDistance;
         private LookaheadSettings baseLookahead;
+        private readonly System.Collections.Generic.List<PulseShape> pulses = new System.Collections.Generic.List<PulseShape>();
 
         public float FramingWeight => framingWeight;
 
         public float ZoneDistance => zoneDistance;
+
+        /// <summary>Extra distance currently added by pulses. Negative is closer.</summary>
+        public float PulseDistance => pulseDistance;
+
+        /// <summary>
+        /// A brief change of distance on top of everything else, on real time so slow motion does not stretch it: after
+        /// Delay seconds it eases to Amount over In seconds, holds for Hold seconds, and eases back over Out seconds.
+        /// Negative pushes in, positive pulls back. Pulses add up, so a push in can be followed by a pull back.
+        /// </summary>
+        public void Pulse(float amount, float delay, float inSeconds, float holdSeconds, float outSeconds)
+        {
+            pulses.Add(new PulseShape
+            {
+                Amount = amount,
+                Start = Time.unscaledTime + Mathf.Max(delay, 0f),
+                In = Mathf.Max(inSeconds, 0.01f),
+                Hold = Mathf.Max(holdSeconds, 0f),
+                Out = Mathf.Max(outSeconds, 0.01f)
+            });
+        }
+
+        /// <summary>Removes every pulse at once, for example when the player is put back after a failure.</summary>
+        public void ClearPulses()
+        {
+            pulses.Clear();
+            pulseDistance = 0f;
+        }
+
+        private float EvaluatePulses()
+        {
+            float total = 0f;
+            float now = Time.unscaledTime;
+            for (int i = pulses.Count - 1; i >= 0; i--)
+            {
+                PulseShape pulse = pulses[i];
+                float t = now - pulse.Start;
+                if (t < 0f)
+                {
+                    continue;
+                }
+
+                float weight;
+                if (t < pulse.In)
+                {
+                    weight = Mathf.SmoothStep(0f, 1f, t / pulse.In);
+                }
+                else if (t < pulse.In + pulse.Hold)
+                {
+                    weight = 1f;
+                }
+                else if (t < pulse.In + pulse.Hold + pulse.Out)
+                {
+                    weight = Mathf.SmoothStep(1f, 0f, (t - pulse.In - pulse.Hold) / pulse.Out);
+                }
+                else
+                {
+                    pulses.RemoveAt(i);
+                    continue;
+                }
+
+                total += pulse.Amount * weight;
+            }
+
+            return total;
+        }
 
         //==================== LIFECYCLE =====================
         private void Awake()
@@ -100,7 +179,8 @@ namespace TheSpaceBetween
             float zoneTarget = CameraZone.ExtraDistanceAt(player.transform.position);
             zoneDistance = Mathf.MoveTowards(zoneDistance, zoneTarget, zoneBlendSpeed * Time.deltaTime);
 
-            composer.CameraDistance = baseDistance + zoomOut * eased + zoneDistance;
+            pulseDistance = EvaluatePulses();
+            composer.CameraDistance = Mathf.Max(baseDistance + zoomOut * eased + zoneDistance + pulseDistance, 1f);
 
             LookaheadSettings settings = composer.Lookahead;
             settings.Enabled = lookAhead > 0f;

@@ -21,6 +21,9 @@ namespace TheSpaceBetween
     /// - Before Wall Jump: while the player wall runs inside the box, so time is already slow as the obstruction comes
     ///   up; it holds through the wall jump until the opposite wall is caught (or Max Air Seconds after the jump), then
     ///   eases back. Leaving the wall any other way ends it.
+    /// - Wall Run End: the moment a wall run ends inside the box without a wall jump, such as running off the top of a
+    ///   wall. It holds while the player is in the air and through the landing (longer if it becomes the roll), like a
+    ///   Ground Jump moment.
     /// Play Once makes a moment play a single time; Rearm lets it play again, for example after a failed attempt.
     /// </summary>
     [RequireComponent(typeof(BoxCollider))]
@@ -85,7 +88,8 @@ namespace TheSpaceBetween
         {
             GroundJump,
             WallRunStart,
-            BeforeWallJump
+            BeforeWallJump,
+            WallRunEnd
         }
 
         private enum Phase { Idle, Air, Landing, Hold, Approach, Transfer, Out }
@@ -208,6 +212,13 @@ namespace TheSpaceBetween
                         break;
                     case TriggerKind.BeforeWallJump:
                         if (wallRunning && player.SurfaceSpeed > 0f && Inside())
+                        {
+                            TryStart();
+                        }
+
+                        break;
+                    case TriggerKind.WallRunEnd:
+                        if (wasWallRunning && !wallRunning && !player.IsInWallJump && Inside())
                         {
                             TryStart();
                         }

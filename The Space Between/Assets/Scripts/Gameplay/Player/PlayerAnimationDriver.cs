@@ -42,6 +42,11 @@ namespace TheSpaceBetween
         private static readonly int HardLandId = Animator.StringToHash("HardLand");
         private static readonly int SwapId = Animator.StringToHash("Swap");
 
+        // The states that play a running stride: on the ground, along a wall, and while the body turns onto a surface.
+        private static readonly int LocomotionStateId = Animator.StringToHash("Locomotion");
+        private static readonly int WallRunStateId = Animator.StringToHash("WallRun");
+        private static readonly int TraverseStateId = Animator.StringToHash("Traverse");
+
         private static readonly string[] RequiredParameters =
         {
             "Speed", "VerticalSpeed", "IsGrounded", "IsWallRunning", "IsTraversing", "IsSliding",
@@ -72,6 +77,15 @@ namespace TheSpaceBetween
         [Tooltip("Seconds the Speed parameter takes to catch up with the real speed. Above 0 stops a blend between walking and running from jumping when the speed changes suddenly. 0 passes it straight through.")]
         [SerializeField, Min(0f)] private float speedDampSeconds;
 
+        [Tooltip("Running onto a wall, along a curve and back to the ground keeps the stride where it is instead of starting it again, so the feet never jump back a step.")]
+        [SerializeField] private bool keepStrideAcrossStates = true;
+
+        [Tooltip("Seconds the stride takes to blend from running on the ground to running on a wall, and back.")]
+        [SerializeField, Min(0.01f)] private float strideBlendSeconds = 0.12f;
+
+        [Tooltip("Seconds between the two wall run states, which play the same running clips: almost a cut, since the stride is already in step.")]
+        [SerializeField, Min(0.01f)] private float wallStrideBlendSeconds = 0.05f;
+
         //==================== DEBUG =====================
         [Header("Debug")]
         [Tooltip("Write every trigger to the Console.")]
@@ -87,6 +101,7 @@ namespace TheSpaceBetween
         private SwapAbility swapAbility;
         private bool animatorReady;
         private bool hasRollState;
+        private int strideHandedTo;
 
         /// <summary>The name of the Animator state the body is in right now, or "none".</summary>
         public string CurrentState => currentState;
@@ -173,6 +188,60 @@ namespace TheSpaceBetween
             }
 
             currentState = NameOf(animator.GetCurrentAnimatorStateInfo(0).shortNameHash);
+        }
+
+        // After the Animator's update, so a hand-over it has just started can be redone before anyone sees it.
+        private void LateUpdate()
+        {
+            if (animatorReady && keepStrideAcrossStates)
+            {
+                KeepStride();
+            }
+        }
+
+        //==================== STRIDE =====================
+        // Running on the ground, running up a curve and running along a wall are one stride. The Animator would start each
+        // new running state from its first frame, so at the start of a wall run (ground, then the wall, then the turn onto
+        // it, then the wall again) the feet jumped back up to three times in half a second and the step looked repeated
+        // or slipping. The hand-over is redone from the point the stride has reached, so the run carries on unbroken.
+        private void KeepStride()
+        {
+            if (!animator.IsInTransition(0))
+            {
+                strideHandedTo = 0;
+                return;
+            }
+
+            AnimatorStateInfo next = animator.GetNextAnimatorStateInfo(0);
+            if (next.shortNameHash == strideHandedTo)
+            {
+                return;
+            }
+
+            strideHandedTo = next.shortNameHash;
+            AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
+            if (!IsStride(current.shortNameHash) || !IsStride(next.shortNameHash) || current.shortNameHash == next.shortNameHash)
+            {
+                return;
+            }
+
+            // Standing still there is no stride to carry on.
+            if (current.shortNameHash == LocomotionStateId && animator.GetFloat(SpeedId) < 2f)
+            {
+                return;
+            }
+
+            // Redoing a hand-over the Animator has started holds the old pose still while it fades, so the blend is kept short:
+            // the stride is already in step, so there is nothing to hide.
+            float phase = current.normalizedTime - Mathf.Floor(current.normalizedTime);
+            bool bothOnTheWall = current.shortNameHash != LocomotionStateId && next.shortNameHash != LocomotionStateId;
+            float seconds = bothOnTheWall ? wallStrideBlendSeconds : strideBlendSeconds;
+            animator.CrossFade(next.shortNameHash, seconds / Mathf.Max(current.length, 0.01f), 0, phase);
+        }
+
+        private static bool IsStride(int stateId)
+        {
+            return stateId == LocomotionStateId || stateId == WallRunStateId || stateId == TraverseStateId;
         }
 
         //==================== PARAMETERS =====================

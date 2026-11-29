@@ -68,6 +68,8 @@ namespace TheSpaceBetween.Tests
         private float previousHipHeight;
         private float previousVelocityX;
         private float fastestHipSpeed;
+        private string fastestHipWhere = "none";
+        private string previousFrameState = "none";
         private float biggestSlideExitVelocityStep;
         private int framesSinceSlideEnded;
 
@@ -174,8 +176,18 @@ namespace TheSpaceBetween.Tests
             float height = HipHeight();
             if (Time.deltaTime > 0f && (sliding || framesSinceSlideEnded <= 30))
             {
-                fastestHipSpeed = Mathf.Max(fastestHipSpeed, Mathf.Abs(height - previousHipHeight) / Time.deltaTime);
+                float hipSpeed = Mathf.Abs(height - previousHipHeight) / Time.deltaTime;
+                if (hipSpeed > fastestHipSpeed)
+                {
+                    fastestHipSpeed = hipSpeed;
+                    fastestHipWhere = $"{driver.CurrentState}{(animator.IsInTransition(0) ? " to " + NameOf(animator.GetNextAnimatorStateInfo(0)) : string.Empty)}, "
+                        + $"{(sliding ? "sliding" : framesSinceSlideEnded + " frames after the slide")}, exit {slideExitBlends.Count}, Speed {animator.GetFloat("Speed"):F1}, frame {Time.deltaTime * 1000f:F0} ms, "
+                        + $"hips {previousHipHeight:F3} to {height:F3}, player y {player.transform.position.y:F2}, grounded {controller.IsGrounded}, moved by animation {controller.IsMovedByAnimation}, "
+                        + $"frame before: {previousFrameState}";
+                }
             }
+
+            previousFrameState = $"{driver.CurrentState}{(animator.IsInTransition(0) ? " to " + NameOf(animator.GetNextAnimatorStateInfo(0)) + " at " + animator.GetAnimatorTransitionInfo(0).normalizedTime.ToString("F2") : string.Empty)} Speed {animator.GetFloat("Speed"):F1} sliding {sliding}";
 
             previousHipHeight = height;
         }
@@ -500,8 +512,8 @@ namespace TheSpaceBetween.Tests
             Assert.GreaterOrEqual(smallestSlideExitBlend, SmallestExitBlend, $"Every exit should blend gently. Saw: {string.Join(", ", slideExitBlends)}");
 
             // Under this the hips travel the full depth of the slide in about a tenth of a second, which reads as a pop.
-            Assert.Less(fastestHipSpeed, 7f, "The hips should never jump.");
-            Assert.Pass($"exits: {string.Join(", ", slideExitBlends)}; fastest hips {fastestHipSpeed:F1} u/s");
+            Assert.Less(fastestHipSpeed, 7f, $"The hips should never jump. Fastest {fastestHipSpeed:F1} u/s: {fastestHipWhere}");
+            Assert.Pass($"exits: {string.Join(", ", slideExitBlends)}; fastest hips {fastestHipSpeed:F1} u/s: {fastestHipWhere}");
         }
 
         //==================== THE ARM AND THE FIST =====================
@@ -862,11 +874,15 @@ namespace TheSpaceBetween.Tests
             yield return WaitUntil(() => driver.CurrentState == "WallRun" || driver.CurrentState == "Traverse", 1f);
             while (controller.IsWallRunning)
             {
-                if (driver.CurrentState == "WallRun" || driver.CurrentState == "Traverse")
+                // Shares of the clips the Animator reports. While one wall state hands over to the other, the outgoing pose is held
+                // as a still snapshot that reports no clip, so only frames with clips playing are measured.
+                float running = ClipWeight("Run") + ClipWeight("FastRun");
+                float other = ClipWeight("Walk") + ClipWeight("Fall") + ClipWeight("Idle");
+                float total = running + other;
+                if ((driver.CurrentState == "WallRun" || driver.CurrentState == "Traverse") && total > 0.05f)
                 {
-                    float running = ClipWeight("Run") + ClipWeight("FastRun");
-                    leastRunning = Mathf.Min(leastRunning, running);
-                    mostOther = Mathf.Max(mostOther, ClipWeight("Walk") + ClipWeight("Fall") + ClipWeight("Idle"));
+                    leastRunning = Mathf.Min(leastRunning, running / total);
+                    mostOther = Mathf.Max(mostOther, other / total);
                 }
 
                 yield return null;
