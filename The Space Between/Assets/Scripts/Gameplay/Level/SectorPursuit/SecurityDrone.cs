@@ -59,8 +59,11 @@ namespace TheSpaceBetween
         [Tooltip("The search light. Amber, the facility's security colour.")]
         [SerializeField] private Light searchLight;
 
-        [Tooltip("Optional: the drone's mechanical hum (slot, empty until the final sound is supplied). Plays while it flies.")]
+        [Tooltip("Optional: the drone's mechanical hum, looping while it flies. Each drone starts at a random point of the clip (past Hum Skip), so two drones never sound alike.")]
         [SerializeField] private AudioSource humSlot;
+
+        [Tooltip("Seconds at the start of the hum clip that are never used, such as a silent lead-in.")]
+        [SerializeField, Min(0f)] private float humSkip = 7f;
 
         //==================== PLACE ON THE ROUTE =====================
         [Header("Place On The Route")]
@@ -270,11 +273,26 @@ namespace TheSpaceBetween
             }
         }
 
-        private void PlayHum()
+        /// <summary>Starts the hum, if it is not already playing. Used by Reveal and Activate, and by scripted scenes that move the drone themselves.</summary>
+        public void PlayHum()
         {
-            if (humSlot != null && humSlot.clip != null && !humSlot.isPlaying)
+            if (humSlot == null || humSlot.clip == null || humSlot.isPlaying)
             {
-                humSlot.Play();
+                return;
+            }
+
+            float length = humSlot.clip.length;
+            float from = Mathf.Min(humSkip, length * 0.5f);
+            humSlot.time = Random.Range(from, Mathf.Max(from, length - 5f));
+            humSlot.Play();
+        }
+
+        /// <summary>Stops the hum, for a drone that has left or been put back in its hatch.</summary>
+        public void StopHum()
+        {
+            if (humSlot != null)
+            {
+                humSlot.Stop();
             }
         }
 
@@ -559,6 +577,10 @@ namespace TheSpaceBetween
             state = next;
             stateSeconds = 0f;
             captureTimer = 0f;
+            if (next == DroneState.Gone || next == DroneState.Dormant)
+            {
+                StopHum();
+            }
         }
     }
 }

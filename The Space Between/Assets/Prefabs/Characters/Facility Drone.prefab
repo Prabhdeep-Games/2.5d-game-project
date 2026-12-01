@@ -1,0 +1,133 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &5119986948947576635
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -7796419228974845903, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a1309b4440255a046952454d8556cca3, type: 2}
+    - target: {fileID: -7242547741777072088, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a1309b4440255a046952454d8556cca3, type: 2}
+    - target: {fileID: -2668703425313937781, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a1309b4440255a046952454d8556cca3, type: 2}
+    - target: {fileID: -2483032508706891025, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a1309b4440255a046952454d8556cca3, type: 2}
+    - target: {fileID: 919132149155446097, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: m_Name
+      value: Facility Drone
+      objectReference: {fileID: 0}
+    - target: {fileID: 1242959624074665534, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a1309b4440255a046952454d8556cca3, type: 2}
+    - target: {fileID: 4699299586187414187, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 6d2e1fa1d715918469fd2aaba8357d0a, type: 2}
+    - target: {fileID: 5723224197011096568, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 6d2e1fa1d715918469fd2aaba8357d0a, type: 2}
+    - target: {fileID: 8390330856998476988, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a1309b4440255a046952454d8556cca3, type: 2}
+    - target: {fileID: 8668279590071048886, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 6d2e1fa1d715918469fd2aaba8357d0a, type: 2}
+    - target: {fileID: 8781433694874914299, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: b80db8d501d05914da37c0342c4fccf2, type: 2}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 900888914797156512}
+  m_SourcePrefab: {fileID: 100100000, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+--- !u!4 &1343418640951990333 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -3050888434634924282, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+  m_PrefabInstance: {fileID: 5119986948947576635}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &1858410819883432658 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6829638240934100457, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+  m_PrefabInstance: {fileID: 5119986948947576635}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &5461934860705020522 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 814bbc5d3619e164ebf57b31a6957a12, type: 3}
+  m_PrefabInstance: {fileID: 5119986948947576635}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &900888914797156512
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5461934860705020522}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3535a28128052d34cbef2718d6cf1f9d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.DroneRotors
+  rotors:
+  - {fileID: 1858410819883432658}
+  - {fileID: 1343418640951990333}
+  degreesPerSecond: 1080
