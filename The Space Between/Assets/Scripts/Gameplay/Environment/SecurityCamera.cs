@@ -63,6 +63,12 @@ namespace TheSpaceBetween
         [Tooltip("Keep the lockdown after the watched object leaves the view, until ClearAlarm is called (for example by the room reset) or the camera is switched off.")]
         [SerializeField] private bool holdUntilCleared;
 
+        [Tooltip("Seconds a watched object has to stay in view before the alarm goes off. Meanwhile the cone turns from the watching colour towards the alarm colour; out of view it cools down again. 0 raises the alarm at the first glimpse.")]
+        [SerializeField, Min(0f)] private float detectionSeconds;
+
+        [Tooltip("Seconds a full build-up takes to cool down once nothing is in view.")]
+        [SerializeField, Min(0.05f)] private float coolDownSeconds = 1.5f;
+
         //==================== FEEDBACK =====================
         [Header("Feedback")]
         [Tooltip("Draw the watched area as a cone.")]
@@ -130,11 +136,22 @@ namespace TheSpaceBetween
         private Vector3[] coneVertices;
         private TextMesh alarmText;
         private float lastSeenTime = float.NegativeInfinity;
+        private float detection;
 
         //==================== OUTPUTS =====================
         public bool IsSeeing => isSeeing;
 
         public bool IsAlarmed => isAlarmed;
+
+        /// <summary>How far the build-up to the alarm has got, 0 to 1. 1 while the alarm is on.</summary>
+        public float Detection => isAlarmed ? 1f : detection;
+
+        /// <summary>Seconds in view before the alarm goes off; 0 is at the first glimpse. A level can set it for its own cameras.</summary>
+        public float DetectionSeconds
+        {
+            get => detectionSeconds;
+            set => detectionSeconds = Mathf.Max(0f, value);
+        }
 
         /// <summary>The alarm text shown right now, or empty when it is hidden.</summary>
         public string AlarmText => alarmText != null && alarmText.gameObject.activeSelf ? alarmText.text : string.Empty;
@@ -151,6 +168,7 @@ namespace TheSpaceBetween
             }
 
             isSeeing = false;
+            detection = 0f;
             EndAlarm();
         }
 
@@ -196,6 +214,7 @@ namespace TheSpaceBetween
             if (!active)
             {
                 isSeeing = false;
+                detection = 0f;
                 EndAlarm();
             }
 
@@ -267,10 +286,25 @@ namespace TheSpaceBetween
             if (IsActive)
             {
                 isSeeing = SeesAnyWatched();
+
+                // The build-up: a glimpse is forgiven, staying in view for Detection Seconds is not.
                 if (isSeeing)
+                {
+                    detection = detectionSeconds > 0f ? Mathf.Min(1f, detection + Time.deltaTime / detectionSeconds) : 1f;
+                }
+                else
+                {
+                    detection = detectionSeconds > 0f ? Mathf.Max(0f, detection - Time.deltaTime / coolDownSeconds) : 0f;
+                }
+
+                if (isSeeing && detection >= 1f)
                 {
                     lastSeenTime = Time.time;
                     StartAlarm();
+                }
+                else if (isSeeing && isAlarmed)
+                {
+                    lastSeenTime = Time.time;
                 }
                 else if (isAlarmed && !holdUntilCleared && Time.time - lastSeenTime >= releaseDelay)
                 {
@@ -465,7 +499,18 @@ namespace TheSpaceBetween
 
         private void UpdateColors()
         {
-            Color color = isAlarmed ? alarmColor : watchingColor;
+            Color color = watchingColor;
+            if (isAlarmed)
+            {
+                color = alarmColor;
+            }
+            else if (detection > 0f)
+            {
+                // Warming up: towards the alarm colour, flickering faster the closer it gets.
+                float flicker = 0.75f + 0.25f * Mathf.Sin(Time.time * Mathf.Lerp(8f, 30f, detection));
+                color = Color.Lerp(watchingColor, alarmColor, detection * flicker);
+            }
+
             Color opaque = new Color(color.r, color.g, color.b, 1f);
             wires.SetColor(opaque);
 

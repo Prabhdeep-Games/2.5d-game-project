@@ -125,7 +125,7 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest]
-        public IEnumerator NothingAimedAt_StillExplainsTheRejection()
+        public IEnumerator NothingAimedAt_ShowsNoMessage()
         {
             CreatePlayer();
             yield return null;
@@ -133,8 +133,8 @@ namespace TheSpaceBetween.Tests
             Assert.IsFalse(ability.TrySwap());
             yield return null;
 
-            Assert.IsTrue(feedback.IsShowingReason);
-            Assert.AreEqual(SwapRejectionText.Describe(SwapRejection.NoTargetInRange), feedback.LastMessage);
+            Assert.IsFalse(feedback.IsShowingReason, "A press at empty space is not explained with a message.");
+            Assert.AreEqual(SwapRejectionText.Describe(SwapRejection.NoTargetInRange), feedback.LastMessage, "The result is still recorded.");
         }
 
         [UnityTest]

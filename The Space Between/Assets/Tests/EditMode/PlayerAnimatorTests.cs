@@ -56,6 +56,39 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual(PlayerSpeed("runSpeed"), children[2].threshold, 0.01f, "Run should sit at the running speed.");
         }
 
+        // The protagonist's own controller (on Protagonist.prefab, inside the Player). Each clip sits at the speed its feet
+        // really travel (measured from the planted foot on the protagonist: Walking 1.58 m/s, Fast Run 5.25 m/s), the walk
+        // at its natural playback, and the run at the two movement speeds, played just fast enough to match them.
+        private const string ProtagonistControllerPath = "Assets/Animation/Protagonist/Protagonist.controller";
+        private const float WalkClipSpeed = 1.58f;
+        private const float RunClipSpeed = 5.25f;
+
+        [Test]
+        public void ProtagonistLocomotion_EachClipSitsAtTheSpeedItsFeetTravel()
+        {
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ProtagonistControllerPath);
+            Assert.NotNull(controller, $"No controller at {ProtagonistControllerPath}.");
+            AnimatorState locomotion = State(controller.layers[0].stateMachine, "Locomotion");
+            var tree = locomotion.motion as BlendTree;
+            Assert.NotNull(tree, "Locomotion should play a blend tree.");
+            Assert.AreEqual("Speed", tree.blendParameter);
+            Assert.IsFalse(tree.useAutomaticThresholds, "Thresholds are set by hand, never respaced.");
+
+            ChildMotion[] children = tree.children;
+            Assert.AreEqual(4, children.Length, "Idle, Walk, the run at the move speed and the run at the run speed.");
+            Assert.AreEqual(0f, children[0].threshold, 0.01f, "Idle at a standstill.");
+            Assert.AreEqual(WalkClipSpeed, children[1].threshold, 0.01f, "The walk at its own speed.");
+            Assert.AreEqual(1f, children[1].timeScale, 0.001f, "The walk plays at its natural speed.");
+            Assert.AreEqual(children[2].motion, children[3].motion, "Both run entries are the same clip, so blending them only changes its pace.");
+            Assert.AreEqual(PlayerSpeed("moveSpeed"), children[2].threshold, 0.01f, "The run at the move speed.");
+            Assert.AreEqual(PlayerSpeed("runSpeed"), children[3].threshold, 0.01f, "The run at the run speed.");
+            for (int i = 1; i < 4; i++)
+            {
+                float clipSpeed = i == 1 ? WalkClipSpeed : RunClipSpeed;
+                Assert.AreEqual(children[i].threshold, clipSpeed * children[i].timeScale, 0.05f, $"{children[i].motion.name} at {children[i].threshold}: the feet travel as fast as the body.");
+            }
+        }
+
         [Test]
         public void Landings_AreEnteredFromFall_RollFirst()
         {

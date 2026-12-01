@@ -35,6 +35,12 @@ namespace TheSpaceBetween
 
         public bool Gone => presence <= 0f;
 
+        /// <summary>Real seconds of observing before the fade starts, as set on the component.</summary>
+        public float StillSeconds => stillSeconds;
+
+        /// <summary>Real seconds the fade takes, as set on the component.</summary>
+        public float FadeSeconds => fadeSeconds;
+
         private void Awake()
         {
             foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
@@ -54,7 +60,9 @@ namespace TheSpaceBetween
                 return;
             }
 
-            watched += Time.unscaledDeltaTime;
+            // One slow frame (a hitch while a room is switched on) never counts for more than a tenth of a second, so it
+            // cannot eat the standing-still time or make the figure jump to faded.
+            watched += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             if (watched <= stillSeconds)
             {
                 return;

@@ -23,16 +23,16 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Final Levels/L04_ContainmentWing.unity
     guid: 54c527b077c0b6f48a88e036e8cf1124
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/Final Levels/L05_ContainmentBreach.unity
     guid: 907ef4c606573a94da827eb993edd377
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/Final Levels/L06_CentralCore.unity
     guid: 146a7ac6d1886074aae3cd55552e733c
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/Final Levels/L07_Ascent.unity
     guid: 301138528e4907b4b82c5d5b8c63da5b
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/Final Levels/L08_Exterior.unity
     guid: 6902fb9b027fc4546b893a2514fb91eb
   - enabled: 0
@@ -47,7 +47,7 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/Scenes/animation_Trial.unity
     guid: 03bca54c96c4d694e853d8c799dd16a6
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/Final_Playtest.unity
     guid: db764f9c332afff46816387e20c798e9
   m_configObjects:

@@ -199,6 +199,12 @@ namespace TheSpaceBetween
         /// <summary>True while a level's own short sequence (the wake-up, a cutscene) holds the player.</summary>
         public bool IsCutscene => cutscene;
 
+        /// <summary>True from a level's first frame until the loading screen starts to clear: the player is being put at the chosen room.</summary>
+        public bool IsArriving => arriving;
+
+        /// <summary>The room a level was loaded at while it is arriving (0 its first room); -1 when not arriving or at the scene's own start.</summary>
+        public int ArrivalRoom => arriving && arrival != null ? arrival.Room : -1;
+
         /// <summary>The name of the screen on top, or null when none is open.</summary>
         public string TopScreen => stack.Count > 0 ? stack[stack.Count - 1].Name : null;
 
@@ -757,6 +763,17 @@ namespace TheSpaceBetween
             if (leaving)
             {
                 return;
+            }
+
+            // A build of only some of the levels: the way out of its last level leads back to the main menu, instead of
+            // stopping at the exit. (In the Editor every level is in the scene list, so this never happens there.)
+            if (!Application.CanStreamedLevelBeLoaded(scene) && scene != menuScene && Application.CanStreamedLevelBeLoaded(menuScene))
+            {
+                Debug.LogWarning($"[{nameof(FacilityUI)}] '{scene}' is not in this build: back to the main menu.", this);
+                scene = menuScene;
+                message = menuMessage;
+                room = -1;
+                bright = false;
             }
 
             StartCoroutine(Leave(scene, message, room, bright));

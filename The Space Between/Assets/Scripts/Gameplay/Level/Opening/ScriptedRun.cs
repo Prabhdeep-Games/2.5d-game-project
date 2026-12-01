@@ -51,6 +51,9 @@ namespace TheSpaceBetween
         [Tooltip("Real seconds the view holds on the empty corridor before the cut.")]
         [SerializeField, Min(0f)] private float emptySeconds = 2.6f;
 
+        [Tooltip("Off: the empty hold (and the Empty Frame event) starts once the protagonist reaches Run To. On: it starts the moment they leave the still camera's view, while they run on out of sight, so what follows them arrives sooner.")]
+        [SerializeField] private bool emptyWhenOutOfView;
+
         [Tooltip("Real seconds into the empty hold when the mechanical sound plays.")]
         [SerializeField, Min(0f)] private float soundAt = 0.8f;
 
@@ -107,6 +110,7 @@ namespace TheSpaceBetween
         private bool started;
         private float normalFixedDeltaTime = 0.02f;
         private bool slowing;
+        private bool soundPlayed;
 
         public string Stage => stage;
 
@@ -241,8 +245,29 @@ namespace TheSpaceBetween
             float endX = runTo != null ? runTo.position.x : player.transform.position.x + 60f;
             float totalSeconds = Mathf.Max((endX - player.transform.position.x) / runSpeed, 0.1f);
             bool stopped = false;
+            bool emptied = false;
+            float emptyFrom = 0f;
             while (player.transform.position.x < endX)
             {
+                // Out of view early, with the camera settled: the empty hold starts now, and the run carries on unseen until
+                // the hold is over.
+                if (emptyWhenOutOfView && stopped && !emptied && CameraSettled() && OutOfView())
+                {
+                    emptied = true;
+                    emptyFrom = Time.unscaledTime;
+                    stage = "Empty Corridor";
+                    emptyFrame?.Invoke();
+                }
+
+                if (emptied)
+                {
+                    PlaySoundInTheHold(emptyFrom);
+                    if (Time.unscaledTime - emptyFrom >= emptySeconds)
+                    {
+                        break;
+                    }
+                }
+
                 // The camera only lets go once the slow motion is over.
                 if (slowing)
                 {
@@ -305,23 +330,19 @@ namespace TheSpaceBetween
                 animator.SetFloat("Speed", 0f);
             }
 
-            emptyFrame?.Invoke();
+            if (!emptied)
+            {
+                emptyFrom = Time.unscaledTime;
+                emptyFrame?.Invoke();
+            }
 
-            float emptyFrom = Time.unscaledTime;
-            bool played = false;
             while (Time.unscaledTime - emptyFrom < emptySeconds)
             {
-                if (!played && Time.unscaledTime - emptyFrom >= soundAt)
-                {
-                    played = true;
-                    if (mechanicalSound != null && mechanicalSound.clip != null)
-                    {
-                        mechanicalSound.Play();
-                    }
-                }
-
+                PlaySoundInTheHold(emptyFrom);
                 yield return null;
             }
+
+            PlaySoundInTheHold(emptyFrom);
 
             // Cut to black.
             stage = "Black";
@@ -342,6 +363,45 @@ namespace TheSpaceBetween
             {
                 SceneManager.LoadScene(nextScene);
             }
+        }
+
+        // The mechanical sound, once, Sound At seconds into the empty hold.
+        private void PlaySoundInTheHold(float emptyFrom)
+        {
+            if (soundPlayed || Time.unscaledTime - emptyFrom < Mathf.Min(soundAt, emptySeconds))
+            {
+                return;
+            }
+
+            soundPlayed = true;
+            if (mechanicalSound != null && mechanicalSound.clip != null)
+            {
+                mechanicalSound.Play();
+            }
+        }
+
+        // The still camera has finished slowing to a stop (no blend left), so the empty frame really holds.
+        private static bool CameraSettled()
+        {
+            Camera view = Camera.main;
+            CinemachineBrain brain = view != null ? view.GetComponent<CinemachineBrain>() : null;
+            return brain == null || !brain.IsBlending;
+        }
+
+        // The protagonist's whole body is past the edge of the view (on either side).
+        private bool OutOfView()
+        {
+            Camera view = Camera.main;
+            if (view == null)
+            {
+                return false;
+            }
+
+            const float halfBody = 0.6f;
+            Vector3 position = player.transform.position;
+            float behind = view.WorldToViewportPoint(position - Vector3.right * halfBody).x;
+            float ahead = view.WorldToViewportPoint(position + Vector3.right * halfBody).x;
+            return behind > 1f || ahead < 0f;
         }
 
         private void OnDrawGizmos()

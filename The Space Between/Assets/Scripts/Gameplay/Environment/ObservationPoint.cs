@@ -127,7 +127,7 @@ namespace TheSpaceBetween
         public InputAction ObserveAction => observeAction;
 
         /// <summary>The text to show while observing. Empty when the player cannot leave by hand.</summary>
-        public string ExitPrompt => allowManualExit ? exitPrompt : string.Empty;
+        public string ExitPrompt => allowManualExit ? WorldPrompt.Fill(exitPrompt, "Observe", observeAction) : string.Empty;
 
         /// <summary>The text the entry prompt shows right now, or empty when it is hidden.</summary>
         public string PromptText => prompt != null && prompt.Visible ? prompt.Text : string.Empty;
@@ -223,6 +223,9 @@ namespace TheSpaceBetween
             {
                 isObserving = true;
                 enteredAt = Time.unscaledTime;
+
+                // The entry prompt goes at once, so it is not seen fading over the view while the camera moves.
+                prompt.HideNow();
                 enteredEvent?.Invoke();
             }
         }

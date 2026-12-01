@@ -374,6 +374,40 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest]
+        public IEnumerator InteractPanel_PressAndReleaseAreHeard_TheDoorSoundsOncePerMovement_ScriptChangesAreSilent()
+        {
+            BuildPlayer(new Vector3(51f, FloorCenterY, 0f));
+            AccessDoor door = Door(new Vector3(58f, 1.5f, 0f), startsLocked: true);
+            AudioSource doorSound = door.gameObject.AddComponent<AudioSource>();
+            doorSound.playOnAwake = false;
+            doorSound.clip = AudioClip.Create("door", 22050, 1, 44100, false);
+            SetField(door, "movementSound", doorSound);
+            ControlPanel panel = Panel(new Vector3(50f, 1f, 0f), ControlPanel.PanelActivation.Interact, ControlPanel.PanelResponse.Toggle, door);
+            AudioSource press = panel.gameObject.AddComponent<AudioSource>();
+            press.playOnAwake = false;
+            press.clip = AudioClip.Create("press", 4410, 1, 44100, false);
+            SetField(panel, "pressSound", press);
+            SetField(panel, "releaseClip", AudioClip.Create("release", 4410, 1, 44100, false));
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0, door.MovementSoundsPlayed, "A locked door is silent.");
+
+            yield return Tap(keyboard.eKey);
+            Assert.AreEqual("press", panel.LastPressClip != null ? panel.LastPressClip.name : "none", "Switching on is the press.");
+            yield return WaitUntil(() => door.State == AccessDoor.DoorState.Open);
+            Assert.AreEqual(1, door.MovementSoundsPlayed, "The door sounds once, as it starts to move.");
+
+            yield return Tap(keyboard.eKey);
+            Assert.AreEqual("release", panel.LastPressClip.name, "Switching off again is the reversed press.");
+            yield return WaitUntil(() => door.State == AccessDoor.DoorState.Closed);
+            Assert.AreEqual(2, door.MovementSoundsPlayed, "And once more as it closes.");
+
+            panel.SetOn(true);
+            panel.SetOn(false);
+            Assert.AreEqual("release", panel.LastPressClip.name, "A change made by a script, such as a room reset, is silent.");
+        }
+
+        [UnityTest]
         public IEnumerator InteractPanel_SeenThroughGlass_IsOutOfReach()
         {
             BuildPlayer(new Vector3(51.5f, FloorCenterY, 0f));

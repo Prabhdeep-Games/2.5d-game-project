@@ -7,16 +7,19 @@ namespace TheSpaceBetween
 {
     /// <summary>
     /// The security gate of the Observation Section, from the access panels to the interception:
-    /// 1. The player uses both control panels (Latch: a second press does nothing). Each answers with a mechanical slot.
-    /// 2. Gate Delay seconds after the last one, the gate's lock runs and it opens; the detection camera above it switches
-    ///    on at the same moment, so the protagonist is exposed while the access system works.
-    /// 3. When that camera actually sees the player (its alarm), the breach: the security light turns red, the signal slot
-    ///    plays and SECURITY BREACH. is shown. Once per attempt.
-    /// 4. The interception, short and authored: control is taken, a wide camera centres on the protagonist, one group of
-    ///    drones comes from behind and one from ahead, the gate closes again in front, and after Capture Seconds the room
-    ///    fails with CONTAINED.
-    /// 5. The room's reset puts everything back for the retry: panels off, gate shut and locked, camera off and its alarm
-    ///    cleared, light off, drones back in their hatches.
+    /// 1. The detection camera over the gate watches the floor in front of it from the start, panels included (Camera On
+    ///    From Start). A Watcher Switch outside its view, wired to it, switches it off: the way to avoid being seen.
+    /// 2. The player uses both access panels (Latch: a second press does nothing). Each answers with a mechanical slot.
+    ///    Gate Delay seconds after the last one, the gate's lock runs and it opens, and the route continues.
+    /// 3. If the camera keeps the player in view for Camera Detection Seconds while it is on (its cone warms from yellow to
+    ///    red meanwhile, and cools down again out of view), the breach: the security light turns red, the signal slot plays,
+    ///    SECURITY BREACH. is shown and the drones launch. Once per attempt.
+    /// 4. The interception, short and authored: after Control Grace Seconds (with the protagonist on the ground) control is
+    ///    taken, a wide camera centres on the protagonist, one group of drones closes in from behind and one from ahead, the
+    ///    gate is shut in front, and after Capture Seconds the room fails with CONTAINED.
+    /// 5. The room's reset puts everything back for the retry: panels and switch off, gate shut and locked, camera back on
+    ///    with its alarm cleared, light off, drones back in their hatches.
+    /// With Camera On From Start off it behaves as first built: the camera only switches on as the gate opens.
     /// The drones are the placeholder security drones, left Dormant (so their own pursuit never runs) and moved here.
     /// </summary>
     public sealed class ObservationSectionSequence : MonoBehaviour
@@ -26,6 +29,12 @@ namespace TheSpaceBetween
         [SerializeField] private List<ControlPanel> panels = new List<ControlPanel>();
         [SerializeField] private AccessDoor gate;
         [SerializeField] private SecurityCamera detectionCamera;
+
+        [Tooltip("The camera watches from the start, so it has to be switched off (or avoided) before the panels are used. Off: it only switches on as the gate opens, so the player is always seen.")]
+        [SerializeField] private bool cameraOnFromStart = true;
+
+        [Tooltip("Optional: the panel, outside the camera's view, that switches the camera off. Put back to off by the retry.")]
+        [SerializeField] private ControlPanel watcherSwitch;
         [SerializeField] private Light securityLight;
         [SerializeField] private RoomReset room;
 
@@ -38,6 +47,12 @@ namespace TheSpaceBetween
 
         [Tooltip("The wide camera that shows both groups closing in. Left switched off in the scene.")]
         [SerializeField] private CinemachineCamera interceptionCamera;
+
+        [Tooltip("Seconds any camera in this level has to keep the player in view before its alarm goes off, so walking into a cone for a moment is forgiven. Applied to every Security Camera in the scene at the start.")]
+        [SerializeField, Min(0f)] private float cameraDetectionSeconds = 2f;
+
+        [Tooltip("Seconds the player keeps control after the breach, while the alarm sounds and the drones launch, before the drones take over.")]
+        [SerializeField, Min(0f)] private float controlGraceSeconds = 1f;
 
         [SerializeField, Min(0f)] private float gateDelay = 1.5f;
         [SerializeField, Min(0.5f)] private float approachSeconds = 2.2f;
@@ -101,7 +116,7 @@ namespace TheSpaceBetween
                 room.WasReset += ResetSection;
             }
 
-            if (detectionCamera != null)
+            if (detectionCamera != null && !cameraOnFromStart)
             {
                 detectionCamera.SetPowered(false);
             }
@@ -109,6 +124,14 @@ namespace TheSpaceBetween
             if (interceptionCamera != null)
             {
                 interceptionCamera.enabled = false;
+            }
+
+            foreach (SecurityCamera watcher in FindObjectsByType<SecurityCamera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (watcher.gameObject.scene == gameObject.scene)
+                {
+                    watcher.DetectionSeconds = cameraDetectionSeconds;
+                }
             }
         }
 
@@ -147,7 +170,7 @@ namespace TheSpaceBetween
             yield return Wait(gateDelay);
             stage = "Gate Opening";
             Play(gateSound);
-            if (detectionCamera != null)
+            if (detectionCamera != null && !cameraOnFromStart)
             {
                 detectionCamera.SetPowered(true);
             }
@@ -170,61 +193,47 @@ namespace TheSpaceBetween
 
             Play(signalSound);
             ui?.ShowMessage(breachText, null, 0.2f, false);
-
-            // The interception: no control, a wide view, drones from both sides, the way ahead shut.
-            stage = "Interception";
-            ui?.SetCutscene(true);
-            player.enabled = false;
-            Animator animator = player.GetComponentInChildren<Animator>();
-            if (animator != null)
-            {
-                animator.SetFloat("Speed", 0f);
-            }
-
-            if (interceptionCamera != null)
-            {
-                interceptionCamera.transform.position = new Vector3(player.transform.position.x, player.transform.position.y + 3f, interceptionCamera.transform.position.z);
-                interceptionCamera.enabled = true;
-                interceptionCamera.Prioritize();
-            }
-
             if (gate != null)
             {
                 gate.Lock();
             }
 
+            // The drones launch at once and home in on the protagonist, who still has control for Control Grace Seconds
+            // (and until they are on the ground), so the alarm is felt before the interception takes over.
             var from = new List<Vector3>();
-            var to = new List<Vector3>();
+            var offsets = new List<Vector3>();
             int i = 0;
             foreach (Transform d in AllDrones())
             {
-                if (d == null)
-                {
-                    from.Add(Vector3.zero);
-                    to.Add(Vector3.zero);
-                    i++;
-                    continue;
-                }
-
                 bool behind = i < dronesBehind.Count;
                 int slot = behind ? i : i - dronesBehind.Count;
                 float side = behind ? -1f : 1f;
-                from.Add(d.position);
-                to.Add(player.transform.position + new Vector3(side * (2.6f + slot * 1.4f), 2.2f + slot * 0.7f, 0f));
+                from.Add(d != null ? d.position : Vector3.zero);
+                SetHum(d, true);
+                offsets.Add(new Vector3(side * (2.6f + slot * 1.4f), 2.2f + slot * 0.7f, 0f));
                 i++;
             }
 
+            bool taken = false;
+            float takenAt = 0f;
             float t = 0f;
-            while (t < captureSeconds)
+            while (!taken || t - takenAt < captureSeconds)
             {
                 t += Time.unscaledDeltaTime;
+                if (!taken && t >= controlGraceSeconds && (player.IsGrounded || t >= controlGraceSeconds + 1.5f))
+                {
+                    taken = true;
+                    takenAt = t;
+                    TakeControl(ui);
+                }
+
                 float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / approachSeconds));
                 int j = 0;
                 foreach (Transform d in AllDrones())
                 {
                     if (d != null)
                     {
-                        d.position = Vector3.Lerp(from[j], to[j], k) + Vector3.up * Mathf.Sin((t + j) * 2.4f) * 0.1f;
+                        d.position = Vector3.Lerp(from[j], player.transform.position + offsets[j], k) + Vector3.up * Mathf.Sin((t + j) * 2.4f) * 0.1f;
                     }
 
                     j++;
@@ -236,7 +245,7 @@ namespace TheSpaceBetween
             stage = "Captured";
             ui?.HideMessage(0.2f);
             ui?.SetCutscene(false);
-            player.enabled = true;
+            GiveControlBack();
             if (room != null)
             {
                 room.Fail("CONTAINED");
@@ -247,9 +256,54 @@ namespace TheSpaceBetween
             }
         }
 
+        // The interception: no control, a wide view on the protagonist, the drones closing in from both sides. The body
+        // stands still in its idle (the animation would otherwise keep the last stride, running on the spot).
+        private void TakeControl(FacilityUI ui)
+        {
+            stage = "Interception";
+            ui?.SetCutscene(true);
+            player.enabled = false;
+            PlayerAnimationDriver driver = player.GetComponentInChildren<PlayerAnimationDriver>();
+            if (driver != null)
+            {
+                driver.enabled = false;
+            }
+
+            Animator animator = player.GetComponentInChildren<Animator>();
+            if (animator != null)
+            {
+                animator.SetFloat("Speed", 0f);
+                animator.SetBool("IsGrounded", true);
+                animator.CrossFadeInFixedTime("Locomotion", 0.25f);
+            }
+
+            if (interceptionCamera != null)
+            {
+                interceptionCamera.transform.position = new Vector3(player.transform.position.x, player.transform.position.y + 3f, interceptionCamera.transform.position.z);
+                interceptionCamera.enabled = true;
+                interceptionCamera.Prioritize();
+            }
+        }
+
+        private void GiveControlBack()
+        {
+            player.enabled = true;
+            PlayerAnimationDriver driver = player.GetComponentInChildren<PlayerAnimationDriver>();
+            if (driver != null)
+            {
+                driver.enabled = true;
+            }
+        }
+
         // The retry: everything back as it was before the panels were used.
         private void ResetSection()
         {
+            if (stage == "Interception")
+            {
+                FacilityUI.Current?.SetCutscene(false);
+                GiveControlBack();
+            }
+
             StopAllCoroutines();
             foreach (ControlPanel p in panels)
             {
@@ -264,6 +318,11 @@ namespace TheSpaceBetween
                 panelWasOn[i] = false;
             }
 
+            if (watcherSwitch != null)
+            {
+                watcherSwitch.SetOn(false);
+            }
+
             if (gate != null)
             {
                 gate.Lock();
@@ -272,7 +331,7 @@ namespace TheSpaceBetween
             if (detectionCamera != null)
             {
                 detectionCamera.ClearAlarm();
-                detectionCamera.SetPowered(false);
+                detectionCamera.SetPowered(cameraOnFromStart);
             }
 
             if (securityLight != null)
@@ -292,6 +351,7 @@ namespace TheSpaceBetween
                 if (d != null)
                 {
                     d.position = homes[k];
+                    SetHum(d, false);
                 }
 
                 k++;
@@ -300,6 +360,25 @@ namespace TheSpaceBetween
             gateStarted = false;
             breached = false;
             stage = "Waiting";
+        }
+
+        // The drones' own hum, heard while they fly in and silent again once they are back in their hatches.
+        private static void SetHum(Transform drone, bool on)
+        {
+            SecurityDrone security = drone != null ? drone.GetComponent<SecurityDrone>() : null;
+            if (security == null)
+            {
+                return;
+            }
+
+            if (on)
+            {
+                security.PlayHum();
+            }
+            else
+            {
+                security.StopHum();
+            }
         }
 
         private static void Play(AudioSource source)

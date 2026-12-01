@@ -324,8 +324,15 @@ namespace TheSpaceBetween
         private void OnSwapRejected(SwapRejection rejection)
         {
             rejectedTarget = ability.Target;
-            rejectTime = Time.unscaledTime;
             lastMessage = SwapRejectionText.Describe(rejection);
+
+            // A press aimed at nothing is not a mistake worth a message or a sound: there was nothing to reject.
+            if (rejection == SwapRejection.NoTargetInRange && rejectedTarget == null)
+            {
+                return;
+            }
+
+            rejectTime = Time.unscaledTime;
             Play(rejectClip);
 
             if (showReason)

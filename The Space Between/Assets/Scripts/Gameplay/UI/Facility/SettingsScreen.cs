@@ -8,8 +8,8 @@ namespace TheSpaceBetween
 {
     /// <summary>
     /// Display and audio settings on the left and the controls on the right. Every value is read from and written to
-    /// GameSettings, which applies it at once. The controls are shown, not changed: they are read from the real input
-    /// actions, so they always match the game. Up and down choose a row, left and right change it.
+    /// GameSettings, which applies it at once. The controls are read from the real input actions, so they always match the
+    /// game; only the jump key can be changed (W or Space). Up and down choose a row, left and right change it.
     /// </summary>
     internal sealed class SettingsScreen : FacilityScreen
     {
@@ -266,7 +266,12 @@ namespace TheSpaceBetween
             AddControl(right, "Slide", d => TutorialGuide.Label(ui.Controls.Player?.SlideAction, d));
             AddControl(right, "Wall Run", d => TutorialGuide.Label(ui.Controls.Player?.RunAction, d) + " + " + TutorialGuide.CompositeLabel(ui.Controls.Player?.MoveAction, d, null));
             AddControl(right, "Observe", d => TutorialGuide.Label(ui.Controls.Observe?.ObserveAction, d));
-            right.Add(Text("Wall run: hold run and move into a curved wall. Controls can't be changed yet.", "fui-note"));
+            AddRow(right, new StepperRow("Jump Key", () => GameSettings.JumpKeyNames, () => GameSettings.JumpKey, v =>
+            {
+                GameSettings.JumpKey = v;
+                RefreshControls();
+            }));
+            right.Add(Text("Wall run: hold run and move into a curved wall. The jump key can be W or Space; the other controls can't be changed yet.", "fui-note"));
 
             var back = new ButtonRow("Back", Close);
             rows.Add(back);
@@ -328,13 +333,17 @@ namespace TheSpaceBetween
                 row.Refresh();
             }
 
+            RefreshControls();
+            Select(0, false);
+        }
+
+        private void RefreshControls()
+        {
             foreach (var control in controls)
             {
                 control.keyboard.text = control.read(TutorialGuide.InputDevice.KeyboardMouse).ToUpperInvariant();
                 control.gamepad.text = control.read(TutorialGuide.InputDevice.Gamepad).ToUpperInvariant();
             }
-
-            Select(0, false);
         }
 
         public override void HandleInput(MenuInput input)

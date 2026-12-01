@@ -11,19 +11,21 @@ namespace TheSpaceBetween
     /// allowed, an ability stays allowed, and a player who continues the game from a later room gets everything behind them.
     ///
     /// It works by switching the player's own input actions off and on, so the player controller itself is unchanged. The
-    /// swap stays off for the whole opening unless Swap Allowed is on. Runs before the player each frame, so a key that is
-    /// not allowed yet is never read, even in the frame the controller turns its actions back on.
+    /// swap stays off unless Swap Allowed is on, an unlock point for Swap is passed, or a sequence calls Allow(Swap), as
+    /// the first swap of the Observation Section does. Runs before the player each frame, so a key that is not allowed yet
+    /// is never read, even in the frame the controller turns its actions back on.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class OpeningControls : MonoBehaviour
     {
-        /// <summary>The abilities the opening teaches, in order.</summary>
+        /// <summary>The abilities a scene can hand over, in the order the game teaches them.</summary>
         public enum Ability
         {
             Move,
             Run,
             Slide,
-            Jump
+            Jump,
+            Swap
         }
 
         /// <summary>An ability that becomes available once the player has passed a point.</summary>
@@ -70,6 +72,7 @@ namespace TheSpaceBetween
                 case Ability.Move: return moveAllowed;
                 case Ability.Run: return runAllowed;
                 case Ability.Slide: return slideAllowed;
+                case Ability.Swap: return swapAllowed;
                 default: return jumpAllowed;
             }
         }
@@ -82,10 +85,17 @@ namespace TheSpaceBetween
                 case Ability.Move: moveAllowed = true; break;
                 case Ability.Run: runAllowed = true; break;
                 case Ability.Slide: slideAllowed = true; break;
+                case Ability.Swap: swapAllowed = true; break;
                 default: jumpAllowed = true; break;
             }
 
             Apply();
+        }
+
+        /// <summary>Hands the swap to the player, for a UnityEvent. It stays allowed.</summary>
+        public void AllowSwap()
+        {
+            Allow(Ability.Swap);
         }
 
         private void Awake()
@@ -138,9 +148,18 @@ namespace TheSpaceBetween
                 Set(player.JumpAction, jumpAllowed);
             }
 
-            if (swap != null && !swapAllowed && swap.SwapAction != null && swap.SwapAction.enabled)
+            if (swap != null && swap.SwapAction != null)
             {
-                swap.SwapAction.Disable();
+                if (!swapAllowed && swap.SwapAction.enabled)
+                {
+                    swap.SwapAction.Disable();
+                }
+                else if (swapAllowed && swap.isActiveAndEnabled && !swap.SwapAction.enabled)
+                {
+                    // Only this component ever switches the action off by itself, so it gives it back once allowed. While
+                    // the swap component is off (observing, a cutscene) its own OnEnable does that later.
+                    swap.SwapAction.Enable();
+                }
             }
         }
 

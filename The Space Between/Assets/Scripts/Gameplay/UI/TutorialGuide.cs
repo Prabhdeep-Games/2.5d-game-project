@@ -72,7 +72,7 @@ namespace TheSpaceBetween
             [Tooltip("A name for the hint, used in tests and the Console.")]
             public string name;
 
-            [Tooltip("What the player reads. Tokens such as {Jump}, {Run}, {Slide}, {Swap}, {Aim}, {Use}, {Observe}, {Restart}, {Move}, {Left} and {Right} become the real key or button.")]
+            [Tooltip("What the player reads. Tokens such as {Jump}, {Run}, {Slide}, {Swap}, {Aim}, {Use}, {Observe}, {Restart}, {Move}, {Left} and {Right} become the real key or button; written in capitals, such as {RUN}, the key is shown in capitals.")]
             [TextArea(1, 3)] public string text;
 
             [Tooltip("The room the hint belongs to. It shows only while the player is inside this Room Reset's area.")]
@@ -628,6 +628,14 @@ namespace TheSpaceBetween
         /// <summary>The real key or button for a token on a device, read from its input action. "not set" when it has none.</summary>
         public string KeyLabel(string token, InputDevice forDevice)
         {
+            // A token in capitals, such as {RUN}, gives the same key in capitals: "LEFT SHIFT" instead of "Left Shift".
+            if (token.Length > 1 && token == token.ToUpperInvariant())
+            {
+                string named = char.ToUpperInvariant(token[0]) + token.Substring(1).ToLowerInvariant();
+                string label = KeyLabel(named, forDevice);
+                return label.StartsWith("{") ? "{" + token + "}" : label.Contains(NotSet) ? label : label.ToUpperInvariant();
+            }
+
             switch (token)
             {
                 case "Move":

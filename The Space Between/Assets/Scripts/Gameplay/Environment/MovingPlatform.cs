@@ -225,6 +225,12 @@ namespace TheSpaceBetween
                 if (controller != null && controller.enabled)
                 {
                     controller.Move(delta);
+                    PlaceholderPlayerController player = rider.GetComponent<PlaceholderPlayerController>();
+                    if (player != null)
+                    {
+                        player.CarriedByPlatform(delta);
+                    }
+
                     continue;
                 }
 

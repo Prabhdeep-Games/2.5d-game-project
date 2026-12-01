@@ -214,6 +214,10 @@ namespace TheSpaceBetween
         private float animationMotionX;          // Speed along X handed over by an animation's own motion, such as the landing roll.
         private int animationMotionFrame = -1;   // The frame it was handed over on.
 
+        private int carriedFrame = -10;          // The last frame a moving platform carried the player.
+        private Vector3 carriedVelocity;         // How fast it carried them, in units per second.
+        private bool walkTouchedGround;          // The player's own last step ended on something below them.
+
         private Vector3 contactNormal;
         private Collider contactCollider;
         private float contactTime = float.NegativeInfinity;
@@ -341,6 +345,26 @@ namespace TheSpaceBetween
         }
 
         /// <summary>
+        /// Called by a moving platform after it has carried the player by one frame of its travel. The carry is a move of
+        /// its own, so the controller's grounded flag would read as off the ground, and the player would fall in place and
+        /// be unable to jump. While carried the player counts as standing on the platform, and a jump or a step off it
+        /// keeps the platform's sideways speed.
+        /// </summary>
+        public void CarriedByPlatform(Vector3 delta)
+        {
+            if (Time.deltaTime <= 0f)
+            {
+                return;
+            }
+
+            carriedFrame = Time.frameCount;
+            carriedVelocity = delta / Time.deltaTime;
+        }
+
+        // Carried this frame or the last one: a platform that runs before the player marks the frame it moves them.
+        private bool CarriedByPlatformNow => Time.frameCount - carriedFrame <= 1;
+
+        /// <summary>
         /// True while the body is still turning to match a new surface direction: attaching to a wall, following a curve,
         /// or turning back upright after leaving a wall. False once the body lines up with its surface.
         /// </summary>
@@ -418,6 +442,9 @@ namespace TheSpaceBetween
             {
                 AddDefaultSlideBindings();
             }
+
+            // The jump key chosen in Settings (W or Space), if one has been chosen.
+            GameSettings.ApplyJumpKey(jumpAction);
 
             WarnIfUnbound(moveAction);
             WarnIfUnbound(jumpAction);
@@ -517,8 +544,11 @@ namespace TheSpaceBetween
         private void UpdateWalking(float input)
         {
             // Right after a teleport the controller's grounded flag is out of date, so one frame is skipped.
+            // The controller's flag belongs to the last move made, so after a platform's carry it reads as airborne. While
+            // carried, the player's own last step is what tells: it touched the platform, and they are not rising from a jump.
             bool wasGrounded = isGrounded;
-            isGrounded = controller.isGrounded && !treatAsAirborneThisFrame;
+            bool onGround = CarriedByPlatformNow ? walkTouchedGround && verticalSpeed <= 0f : controller.isGrounded;
+            isGrounded = onGround && !treatAsAirborneThisFrame;
             treatAsAirborneThisFrame = false;
 
             // Read before the grounded speed below replaces it, so the event reports how hard the landing was.
@@ -621,9 +651,10 @@ namespace TheSpaceBetween
             }
 
             // Whatever moves the player on the ground, in a slide or in a wall jump is the momentum the air starts from.
+            // On a moving platform the air also starts from the platform's own speed, so a jump from it lands where it aims.
             if (isGrounded || inWallJump || isSliding)
             {
-                airVelocityX = horizontal;
+                airVelocityX = horizontal + (isGrounded && CarriedByPlatformNow ? carriedVelocity.x : 0f);
                 letGoSign = 0f;
             }
 
@@ -633,6 +664,7 @@ namespace TheSpaceBetween
 
             Vector3 velocity = new Vector3(horizontal, verticalSpeed, 0f);
             CollisionFlags hits = controller.Move(velocity * Time.deltaTime);
+            walkTouchedGround = (hits & CollisionFlags.Below) != 0;
             slideBlocked = isSliding && (hits & CollisionFlags.Sides) != 0;
             if (!isSliding && (hits & CollisionFlags.Sides) != 0 && Mathf.Abs(horizontal) > FacingInputThreshold)
             {
@@ -1147,8 +1179,12 @@ namespace TheSpaceBetween
             float reach = HalfSegment() * Mathf.Abs(Vector3.Dot(bodyUp, wallNormal)) + controller.radius;
             float lift = Mathf.Max(reach - surfaceDistance, 0f) * attachWeight;
 
+            // The controller rests a skin width above whatever it stands on, so on the ground the body is lowered by it to
+            // put the feet on the floor. On a wall the lift above already measures the real distance to the surface.
+            float skin = controller.skinWidth * (1f - attachWeight);
+
             // Measured from the standing capsule: a slide lowers the body smoothly by Body Drop, never in one jump.
-            body.SetPositionAndRotation(transform.position + standingCenter + wallNormal * lift + Vector3.down * bodyDrop, tilt);
+            body.SetPositionAndRotation(transform.position + standingCenter + wallNormal * lift + Vector3.down * (bodyDrop + skin), tilt);
         }
 
         // A smooth swap keeps momentum, but the player is now somewhere else. A wall run only continues if a runnable

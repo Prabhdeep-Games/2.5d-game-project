@@ -12,9 +12,12 @@ namespace TheSpaceBetween
     /// side-on, the camera travelling with them. For a moment the protagonist's chamber is lit in the foreground. Then black,
     /// an impact, silence, a crash and breaking glass; a few shards fall in the dark.
     ///
-    /// The Awakening: an emergency strip fades up on the damaged chamber, seen from low down. The protagonist crawls out
-    /// through the broken front towards the service corridor and gets up, then the gameplay camera takes over and walking is
-    /// handed to the player (Opening Controls), which brings up the move prompt.
+    /// After the impact the glass creaks, then smashes (the Glass Creak and Glass slots).
+    ///
+    /// The Awakening: an emergency strip fades up on the damaged chamber, seen from low down, with the protagonist already
+    /// lying still inside it (put there in the black). The protagonist crawls out through the broken front towards the
+    /// service corridor and gets up, the whole clip, then the gameplay camera takes over and walking is handed to the player
+    /// (Opening Controls), which brings up the move prompt. Movement and its animation stay off until that hand-over.
     ///
     /// The crawl and the getting up play only when the Protagonist's Animator has the states named below. Until those clips
     /// exist, the crawl happens out of sight: the low camera holds on the broken chamber, and the protagonist is first seen
@@ -79,7 +82,7 @@ namespace TheSpaceBetween
         [Tooltip("Real seconds in the black before the impact.")]
         [SerializeField, Min(0f)] private float impactDelay = 0.4f;
 
-        [Tooltip("Real seconds of silence between the impact and the crash.")]
+        [Tooltip("Real seconds between the impact and the crash. The glass creaks through them when the Glass Creak slot has a clip.")]
         [SerializeField, Min(0f)] private float silenceSeconds = 1.4f;
 
         [Tooltip("Small pieces of glass that fall and scatter at the crash. They come to rest and stop colliding, so they never block the player.")]
@@ -120,8 +123,14 @@ namespace TheSpaceBetween
         [Tooltip("Units per second the protagonist crawls.")]
         [SerializeField, Min(0.1f)] private float crawlSpeed = 0.7f;
 
-        [Tooltip("Real seconds the low camera holds on the chamber once the light is up, before the crawl.")]
+        [Tooltip("Real seconds the low camera holds on the chamber once the light is up, before the crawl. The protagonist is already there, still, in the first pose of the crawl.")]
         [SerializeField, Min(0f)] private float chamberHoldSeconds = 2.5f;
+
+        [Tooltip("Real seconds the crawl is seen from the low chamber camera before the close camera takes over.")]
+        [SerializeField, Min(0f)] private float crawlCameraDelay = 1.5f;
+
+        [Tooltip("Real seconds the end of getting up blends into standing.")]
+        [SerializeField, Min(0.05f)] private float getUpBlendSeconds = 0.3f;
 
         [Tooltip("Real seconds the protagonist pauses on the corridor floor before getting up.")]
         [SerializeField, Min(0f)] private float pauseSeconds = 1.2f;
@@ -135,8 +144,14 @@ namespace TheSpaceBetween
         [SerializeField, Range(0f, 1f)] private float humVolume = 0.5f;
         [SerializeField, Min(0.1f)] private float humFadeSeconds = 6f;
         [SerializeField] private AudioSource impact;
+
+        [Tooltip("The glass straining after the impact, until it smashes.")]
+        [SerializeField] private AudioSource creak;
         [SerializeField] private AudioSource crash;
         [SerializeField] private AudioSource glass;
+
+        [Tooltip("Real seconds of the Glass clip that play before it fades out, so only the first smash of a longer recording is heard. 0 plays the whole clip.")]
+        [SerializeField, Min(0f)] private float glassSeconds = 0f;
 
         //==================== DEBUG =====================
         [Header("Debug")]
@@ -289,10 +304,21 @@ namespace TheSpaceBetween
             yield return Wait(impactDelay);
             stage = "Impact";
             PlaySlot(impact);
+            PlaySlot(creak);
             yield return Wait(silenceSeconds);
             stage = "Crash";
+            if (creak != null)
+            {
+                StartCoroutine(FadeOut(creak, 0.15f));
+            }
+
             PlaySlot(crash);
             PlaySlot(glass);
+            if (glass != null && glass.clip != null && glassSeconds > 0f)
+            {
+                StartCoroutine(FadeOut(glass, 0.25f, glassSeconds));
+            }
+
             DropShards();
             if (transportHall != null)
             {
@@ -302,6 +328,28 @@ namespace TheSpaceBetween
             // The Awakening.
             Show(chamberCamera);
             Hide(transportCamera);
+
+            // In the black the protagonist is put in the broken chamber, still, in the first pose of the crawl, so the light
+            // comes up on them already there and nothing appears out of nowhere.
+            if (HasCrawlAnimation)
+            {
+                if (driver != null)
+                {
+                    driver.enabled = false;
+                }
+
+                player.enabled = false;
+
+                // At the height the body rests at (the controller's skin above the floor); placed lower, it rose a few
+                // centimetres on the first crawl step.
+                CharacterController skin = player.GetComponent<CharacterController>();
+                Place(crawlStart.position + Vector3.up * (skin != null ? skin.skinWidth : 0f));
+                animator.Play(crawlState, 0, 0f);
+                animator.speed = 0f;
+                animator.Update(0f);
+                HidePlayer(false);
+            }
+
             yield return Wait(darkAfterCrashSeconds);
             stage = "Emergency Light";
             ui?.FadeFromDark(emergencySeconds * 0.8f);
@@ -322,15 +370,21 @@ namespace TheSpaceBetween
 
             if (HasCrawlAnimation)
             {
-                // The crawl, seen close: the protagonist drags out of the broken front onto the corridor floor.
+                // The crawl: the protagonist, already lying there, starts to drag out of the broken front, first seen from
+                // the low camera, then close, onto the corridor floor.
                 stage = "Crawl";
-                HidePlayer(false);
-                player.enabled = false;
-                animator.CrossFadeInFixedTime(crawlState, 0.2f);
-                Show(crawlCamera);
+                animator.speed = 1f;
+                float crawlFrom = Time.unscaledTime;
+                bool close = false;
                 CharacterController body = player.GetComponent<CharacterController>();
                 while (player.transform.position.x < standPoint.position.x)
                 {
+                    if (!close && Time.unscaledTime - crawlFrom >= crawlCameraDelay)
+                    {
+                        close = true;
+                        Show(crawlCamera);
+                    }
+
                     float step = crawlSpeed * Mathf.Min(Time.unscaledDeltaTime, 0.05f);
                     if (body != null && body.enabled)
                     {
@@ -344,16 +398,39 @@ namespace TheSpaceBetween
                     yield return null;
                 }
 
+                if (!close)
+                {
+                    Show(crawlCamera);
+                }
+
                 stage = "Pause";
                 yield return Wait(pauseSeconds);
+
+                // Getting up plays to its end before it settles into standing. (It used to be cut after the crawl clip's
+                // length, two thirds of the way up, and the rest was a blend that slid the body sideways with no step.)
                 stage = "Getting Up";
                 animator.CrossFadeInFixedTime(getUpState, 0.2f);
-                yield return null;
-                yield return Wait(Mathf.Max(animator.GetCurrentAnimatorStateInfo(0).length, 0.5f));
+                int getUp = Animator.StringToHash(getUpState);
+                float until = Time.unscaledTime + 1f;
+                while (Time.unscaledTime < until
+                       && (animator.GetCurrentAnimatorStateInfo(0).shortNameHash != getUp || animator.IsInTransition(0)))
+                {
+                    yield return null;
+                }
+
+                AnimatorStateInfo rising = animator.GetCurrentAnimatorStateInfo(0);
+                float settleAt = 1f - getUpBlendSeconds / Mathf.Max(rising.length, 0.1f);
+                until = Time.unscaledTime + rising.length + 1f;
+                while (Time.unscaledTime < until
+                       && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == getUp
+                       && animator.GetCurrentAnimatorStateInfo(0).normalizedTime < settleAt)
+                {
+                    yield return null;
+                }
+
                 animator.SetFloat("Speed", 0f);
                 animator.SetBool("IsGrounded", true);
-                animator.CrossFadeInFixedTime("Locomotion", 0.25f);
-                player.enabled = true;
+                animator.CrossFadeInFixedTime("Locomotion", getUpBlendSeconds);
             }
             else
             {
@@ -377,6 +454,15 @@ namespace TheSpaceBetween
             Hide(crawlCamera);
             Hide(chamberCamera);
             Hide(transportCamera);
+
+            // Movement and its animation come back together, only now, so nothing can move the body during the sequence.
+            Animator animator = player.GetComponentInChildren<Animator>();
+            if (animator != null)
+            {
+                animator.speed = 1f;
+            }
+
+            player.enabled = true;
             if (driver != null)
             {
                 driver.enabled = true;
@@ -573,6 +659,45 @@ namespace TheSpaceBetween
             if (source != null && source.clip != null)
             {
                 source.Play();
+            }
+        }
+
+        // Fades a playing sound out after a delay and stops it, through its Audio Channel when it has one so the volume
+        // settings still apply; the volume is put back for the next time it plays.
+        private static IEnumerator FadeOut(AudioSource source, float fadeSeconds, float afterSeconds = 0f)
+        {
+            if (source == null || !source.isPlaying)
+            {
+                yield break;
+            }
+
+            yield return Wait(afterSeconds);
+            AudioChannel channel = source.GetComponent<AudioChannel>();
+            float from = channel != null ? channel.BaseVolume : source.volume;
+            float began = Time.unscaledTime;
+            while (source.isPlaying && Time.unscaledTime - began < fadeSeconds)
+            {
+                float volume = from * (1f - (Time.unscaledTime - began) / fadeSeconds);
+                if (channel != null)
+                {
+                    channel.BaseVolume = volume;
+                }
+                else
+                {
+                    source.volume = volume;
+                }
+
+                yield return null;
+            }
+
+            source.Stop();
+            if (channel != null)
+            {
+                channel.BaseVolume = from;
+            }
+            else
+            {
+                source.volume = from;
             }
         }
 

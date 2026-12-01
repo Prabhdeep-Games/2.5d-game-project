@@ -15,6 +15,11 @@ namespace TheSpaceBetween
     /// While observing, player movement is locked and the swap is switched off. Control only returns when the blend
     /// back has finished, so nothing can happen while the player cannot see their own surroundings.
     ///
+    /// With Dramatic Move on, the camera does not simply cut across: it starts above and behind the point's anchor, comes
+    /// down onto it during the blend, and keeps creeping towards what it looks at while the player watches, the lens
+    /// tightening a little. It starts above the anchor and ends just in front of it, so where it goes is decided by the
+    /// anchor alone; an anchor placed above the floor keeps the whole move above the floor.
+    ///
     /// Put this on the CinemachineCamera used for observing. Leave that component switched off in the scene.
     /// </summary>
     [RequireComponent(typeof(CinemachineCamera))]
@@ -53,6 +58,29 @@ namespace TheSpaceBetween
         [Tooltip("Colour of the prompt text. Neutral, so it is not mistaken for the swap or a security warning.")]
         [SerializeField] private Color promptColor = new Color(0.88f, 0.9f, 0.88f, 1f);
 
+        [Tooltip("Font of the prompt. Empty means Unity's built-in font; the levels use the game's interface font.")]
+        [SerializeField] private Font promptFont;
+
+        //==================== DRAMATIC MOVE =====================
+        [Header("Dramatic Move")]
+        [Tooltip("Bring the camera down onto each point from above and behind, then push in slowly while observing. Off: the camera goes straight to the anchor and holds still.")]
+        [SerializeField] private bool dramaticMove;
+
+        [Tooltip("How much higher than the anchor the camera starts, in world units.")]
+        [SerializeField, Min(0f)] private float startHeight = 2.5f;
+
+        [Tooltip("How much further back than the anchor the camera starts, along its line of sight, in world units.")]
+        [SerializeField, Min(0f)] private float startDistance = 4f;
+
+        [Tooltip("How far past the anchor, towards what it looks at, the camera has crept by the end of the move, in world units.")]
+        [SerializeField, Min(0f)] private float pushIn = 1.5f;
+
+        [Tooltip("Seconds the whole move takes, from pressing Observe. It slows down towards the end, so the last part is a slow creep.")]
+        [SerializeField, Min(0.5f)] private float moveSeconds = 7f;
+
+        [Tooltip("How many degrees the field of view narrows over the move.")]
+        [SerializeField, Range(0f, 20f)] private float lensTighten = 5f;
+
         //==================== DEBUG =====================
         [Header("Debug")]
         [Tooltip("Write each change of state to the Console.")]
@@ -69,6 +97,14 @@ namespace TheSpaceBetween
         private Behaviour[] lockedAbilities = new Behaviour[0];
         private TextMesh exitPrompt;
         private float stateEndsAt;
+
+        // The dramatic move: where it starts and ends, what it looks at, and when it began.
+        private Vector3 moveFrom;
+        private Vector3 moveTo;
+        private Vector3 moveLookAt;
+        private float moveStartedAt;
+        private float moveFieldOfView;
+        private bool moving;
 
         /// <summary>True from entering until control is back with the player.</summary>
         public bool IsBusy => state != ObservationState.Idle;
@@ -126,6 +162,11 @@ namespace TheSpaceBetween
         // Uses real time, so a change of game speed can never leave the player stuck here.
         private void Update()
         {
+            if (moving)
+            {
+                UpdateMove();
+            }
+
             if (Time.unscaledTime < stateEndsAt)
             {
                 return;
@@ -155,16 +196,23 @@ namespace TheSpaceBetween
             currentPoint = point;
             SetPlayerLocked(point.LockPlayerControl);
 
-            transform.position = point.CameraAnchor.position;
-            Vector3 toTarget = point.LookTarget != null ? point.LookTarget.position - transform.position : point.CameraAnchor.forward;
+            Vector3 anchor = point.CameraAnchor.position;
+            Vector3 toTarget = point.LookTarget != null ? point.LookTarget.position - anchor : point.CameraAnchor.forward;
+            transform.position = anchor;
             transform.rotation = Quaternion.LookRotation(toTarget, Vector3.up);
+            SetFieldOfView(point.FieldOfView);
 
-            LensSettings lens = observationCamera.Lens;
-            lens.FieldOfView = point.FieldOfView;
-            observationCamera.Lens = lens;
-
-            float halfHeight = Mathf.Tan(point.FieldOfView * 0.5f * Mathf.Deg2Rad) * promptDistance;
-            exitPrompt.transform.localPosition = new Vector3(0f, -halfHeight * promptScreenHeight, promptDistance);
+            moving = dramaticMove;
+            if (moving)
+            {
+                Vector3 along = toTarget.normalized;
+                moveLookAt = anchor + toTarget;
+                moveFrom = anchor - along * startDistance + Vector3.up * startHeight;
+                moveTo = anchor + along * Mathf.Min(pushIn, toTarget.magnitude * 0.5f);
+                moveFieldOfView = point.FieldOfView;
+                moveStartedAt = Time.unscaledTime;
+                UpdateMove();
+            }
 
             brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, point.EnterTransitionDuration);
             observationCamera.enabled = true;
@@ -183,6 +231,9 @@ namespace TheSpaceBetween
             }
 
             exitPrompt.gameObject.SetActive(false);
+
+            // The camera holds where the move had got to, and the blend carries the view back from there.
+            moving = false;
             float seconds = currentPoint != null ? currentPoint.ExitTransitionDuration : gameplayBlend.Time;
             brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, seconds);
             observationCamera.enabled = false;
@@ -192,8 +243,41 @@ namespace TheSpaceBetween
         }
 
         //==================== PRIVATE =====================
+        // Down from above and behind onto the anchor, then a slow creep past it. Smooth at the start, slowing to a stop.
+        private void UpdateMove()
+        {
+            float t = Mathf.Clamp01((Time.unscaledTime - moveStartedAt) / moveSeconds);
+            float eased = 1f - Mathf.Pow(1f - t, 3f);
+            float settle = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t * 3f));
+
+            // The height comes off quickly (during the blend), the distance more slowly, so it reads as a crane down and
+            // then a push in, never as a slide.
+            Vector3 position = Vector3.Lerp(moveFrom, moveTo, eased);
+            position.y = Mathf.Lerp(moveFrom.y, moveTo.y, Mathf.Max(settle, eased));
+            transform.position = position;
+            transform.rotation = Quaternion.LookRotation(moveLookAt - position, Vector3.up);
+            SetFieldOfView(moveFieldOfView - lensTighten * eased);
+
+            if (t >= 1f)
+            {
+                moving = false;
+            }
+        }
+
+        // The lens, with the exit prompt kept at the same place on screen whatever the field of view.
+        private void SetFieldOfView(float fieldOfView)
+        {
+            LensSettings lens = observationCamera.Lens;
+            lens.FieldOfView = fieldOfView;
+            observationCamera.Lens = lens;
+
+            float halfHeight = Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad) * promptDistance;
+            exitPrompt.transform.localPosition = new Vector3(0f, -halfHeight * promptScreenHeight, promptDistance);
+        }
+
         private void FinishReturning()
         {
+            moving = false;
             SetPlayerLocked(false);
             observationCamera.enabled = false;
             if (exitPrompt != null)
@@ -244,7 +328,7 @@ namespace TheSpaceBetween
             holder.layer = LayerMask.NameToLayer("Ignore Raycast");
 
             TextMesh text = holder.AddComponent<TextMesh>();
-            Font font = Resources.GetBuiltinResource<Font>(BuiltinFontName);
+            Font font = promptFont != null ? promptFont : Resources.GetBuiltinResource<Font>(BuiltinFontName);
             text.font = font;
             holder.GetComponent<MeshRenderer>().sharedMaterial = font.material;
             text.fontSize = PromptFontSize;

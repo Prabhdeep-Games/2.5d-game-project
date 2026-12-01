@@ -129,6 +129,14 @@ namespace TheSpaceBetween
         [Tooltip("Where the cables leave the panel, for example where the wires painted on the model end. Empty means the panel's pivot.")]
         [SerializeField] private Transform wireOrigin;
 
+        //==================== SOUND =====================
+        [Header("Sound")]
+        [Tooltip("Optional: plays its clip when the player switches the panel on. Script changes, such as a room reset, stay silent.")]
+        [SerializeField] private AudioSource pressSound;
+
+        [Tooltip("Played by the same source when the player switches the panel off again. Empty plays the press clip.")]
+        [SerializeField] private AudioClip releaseClip;
+
         //==================== EVENTS =====================
         [Header("Events")]
         [Tooltip("Invoked when the panel switches on.")]
@@ -172,6 +180,9 @@ namespace TheSpaceBetween
         public bool IsOccupied => isOccupied;
 
         public PanelActivation Activation => activation;
+
+        /// <summary>The clip of the last press the player made (the press, or the release when switching off). Null until then.</summary>
+        public AudioClip LastPressClip { get; private set; }
 
         /// <summary>The text the prompt shows right now, or empty when it is hidden.</summary>
         public string PromptText => prompt != null && prompt.Visible ? prompt.Text : string.Empty;
@@ -376,7 +387,28 @@ namespace TheSpaceBetween
                 return;
             }
 
+            // Only a press that changes the panel is heard; a latched panel pressed again does nothing.
+            bool wasOn = isOn;
             Activate();
+            if (isOn != wasOn)
+            {
+                PlayPress(isOn);
+            }
+        }
+
+        private void PlayPress(bool on)
+        {
+            if (pressSound == null)
+            {
+                return;
+            }
+
+            AudioClip clip = on || releaseClip == null ? pressSound.clip : releaseClip;
+            if (clip != null)
+            {
+                LastPressClip = clip;
+                pressSound.PlayOneShot(clip);
+            }
         }
 
         // Two panels in reach: only the closer one reacts.

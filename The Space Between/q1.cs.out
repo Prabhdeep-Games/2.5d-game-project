@@ -1,0 +1,2 @@
+Error: ❌ Command 'script eval' failed:
+Error:    Pipeline server returned 400 Bad Request: Parameter Validation Failed. Required parameter 'code' is missing or empty

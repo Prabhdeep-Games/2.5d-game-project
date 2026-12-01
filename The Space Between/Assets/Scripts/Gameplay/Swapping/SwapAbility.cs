@@ -148,6 +148,8 @@ namespace TheSpaceBetween
         private Vector3 aimEnd;
         private Vector2 lastPointer;
         private bool stickWasLastUsed;
+        private bool aimHeld;
+        private Vector3 heldAim;
 
         // Gesture state
         private Swappable gestureTarget;
@@ -293,6 +295,38 @@ namespace TheSpaceBetween
             }
         }
 
+        /// <summary>
+        /// Keeps the aim pointing this way, whatever the mouse or stick do, until ReleaseAim. For a scripted swap, such as the
+        /// first swap of the Observation Section, so the aim cannot drift while the gesture plays.
+        /// </summary>
+        public void HoldAim(Vector3 direction)
+        {
+            SetAimDirection(direction);
+            heldAim = aimDirection;
+            aimHeld = true;
+        }
+
+        /// <summary>Gives the aim back to the mouse or stick.</summary>
+        public void ReleaseAim()
+        {
+            aimHeld = false;
+        }
+
+        /// <summary>
+        /// Starts a swap exactly as the swap button does: with the gesture (the arm raises, the hand closes) when there is
+        /// one, and the same checks. Returns false when the aimed target is refused straight away.
+        /// </summary>
+        public bool BeginSwap()
+        {
+            if (gestureSeconds <= 0f)
+            {
+                return TrySwap();
+            }
+
+            BeginGesture();
+            return IsGesturing;
+        }
+
         /// <summary>Attempts a swap with the aimed target. Returns true when a swap was accepted.</summary>
         public bool TrySwap()
         {
@@ -396,6 +430,12 @@ namespace TheSpaceBetween
 
         private void UpdateAimDirection()
         {
+            if (aimHeld)
+            {
+                SetAimDirection(heldAim);
+                return;
+            }
+
             if (aimMode == SwapAimMode.Facing)
             {
                 SetAimDirection(facingSource != null ? facingSource.Facing : Vector3.right);

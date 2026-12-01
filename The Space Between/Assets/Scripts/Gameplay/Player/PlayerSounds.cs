@@ -120,6 +120,9 @@ namespace TheSpaceBetween
 
         public int LandingsPlayed => landingsPlayed;
 
+        /// <summary>Plays the ordinary landing, for a cutscene that moves the player itself (the Hole Landing): same clips and volumes.</summary>
+        public void PlayLanding(float downwardSpeed) => OnLanded(downwardSpeed);
+
         public int SlidesPlayed => slidesPlayed;
 
         /// <summary>The clip played last, for tests and debugging.</summary>

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.Serialization;
 
 namespace TheSpaceBetween
 {
@@ -55,6 +56,25 @@ namespace TheSpaceBetween
         [Tooltip("Playback speed of the unlock animation. 1 is the speed it was animated at; above 1 is faster.")]
         [SerializeField, Min(0.1f)] private float animationSpeed = 1.5f;
 
+        //==================== SOUND =====================
+        [Header("Sound")]
+        [Tooltip("Optional: the door's sound. Its clip can hold two cues: the lock (Lock Cue At up to Move Cue At), heard when the lock has finished spinning, and the movement (Move Cue At to the end), heard once each time the door starts sliding.")]
+        [SerializeField] private AudioSource movementSound;
+
+        [Tooltip("Seconds into the clip where the movement cue starts. It plays to the end of the clip.")]
+        [FormerlySerializedAs("soundStartAt")]
+        [SerializeField, Min(0f)] private float moveCueAt;
+
+        [Tooltip("Seconds into the clip where the lock cue starts; it stops at Move Cue At. Only with an Unlock Animator. The same value as Move Cue At turns it off.")]
+        [SerializeField, Min(0f)] private float lockCueAt;
+
+        [Tooltip("How far through the unlock animation the lock cue plays when unlocking (0 to 1), for example once the handle has turned and pushed in. It also plays when the lock has turned back after closing.")]
+        [FormerlySerializedAs("spinEndsAt")]
+        [SerializeField, Range(0f, 1f)] private float lockCueProgress = 1f;
+
+        [Tooltip("Seconds the unlocked door waits before it rises, so the lock and the movement are heard one after the other. Only with an Unlock Animator.")]
+        [SerializeField, Min(0f)] private float riseDelay;
+
         //==================== EVENTS =====================
         [Header("Events")]
         [Tooltip("Invoked when the door finishes opening.")]
@@ -83,6 +103,8 @@ namespace TheSpaceBetween
         private Collider doorCollider;
         private int unlockStateHash;
         private float unlockSeconds;
+        private DoorState soundPlayedFor = DoorState.Closed;
+        private float riseAt;
 
         //==================== PUBLIC =====================
         /// <summary>Locked means unpowered. A door in lockdown is not locked, but still refuses to open.</summary>
@@ -95,6 +117,12 @@ namespace TheSpaceBetween
 
         /// <summary>How far the unlock animation has played: 0 locked, 1 unlocked. Always 1 without an animation.</summary>
         public float UnlockProgress => HasUnlockAnimation ? unlockProgress : 1f;
+
+        /// <summary>How many times the movement cue has started, for checking it plays once per movement.</summary>
+        public int MovementSoundsPlayed { get; private set; }
+
+        /// <summary>How many times the lock cue has played (the lock finished spinning).</summary>
+        public int LockCuesPlayed { get; private set; }
 
         /// <summary>Seconds the unlock animation takes at its playback speed. 0 without an animation.</summary>
         public float UnlockSeconds => unlockSeconds;
@@ -112,6 +140,21 @@ namespace TheSpaceBetween
         {
             Close();
             SetPowered(false);
+        }
+
+        /// <summary>Locks the door and puts it shut at once, without moving or sound, for a level that starts past it.</summary>
+        public void LockShutNow()
+        {
+            SetPowered(false);
+            transform.localPosition = closedLocalPosition;
+            state = DoorState.Closed;
+            soundPlayedFor = state;
+            unlockProgress = 0f;
+            PoseUnlockAnimation();
+            if (doorCollider != null)
+            {
+                Physics.SyncTransforms();
+            }
         }
 
         /// <summary>Starts opening. A locked or locked down door refuses and raises the rejected event.</summary>
@@ -193,7 +236,7 @@ namespace TheSpaceBetween
             switch (state)
             {
                 case DoorState.Opening:
-                    if (StepUnlockAnimation(unlocking: true))
+                    if (StepUnlockAnimation(unlocking: true) && Time.time >= riseAt)
                     {
                         Slide(opening: true);
                     }
@@ -246,8 +289,24 @@ namespace TheSpaceBetween
                 return true;
             }
 
+            float before = unlockProgress;
             unlockProgress = Mathf.MoveTowards(unlockProgress, target, Time.deltaTime / unlockSeconds);
             PoseUnlockAnimation();
+
+            // Unlocked just now: the door waits Rise Delay before it moves.
+            if (unlocking && unlockProgress >= 1f)
+            {
+                riseAt = Time.time + riseDelay;
+            }
+
+            // The lock cue: the lock has done its turn (unlocking), or has turned all the way back (relocking).
+            bool spunOpen = unlocking && before < lockCueProgress && unlockProgress >= lockCueProgress;
+            bool spunShut = !unlocking && unlockProgress <= 0f;
+            if (spunOpen || spunShut)
+            {
+                PlayLockCue();
+            }
+
             return unlockProgress == target;
         }
 
@@ -278,6 +337,11 @@ namespace TheSpaceBetween
                 }
             }
 
+            if (next != transform.localPosition)
+            {
+                PlayMovementSound();
+            }
+
             transform.localPosition = next;
 
             // The doorway check reads the collider's bounds, which only follow the transform once physics is told.
@@ -295,6 +359,7 @@ namespace TheSpaceBetween
 
             transform.localPosition = target;
             state = opening ? DoorState.Open : DoorState.Closed;
+            soundPlayedFor = state;
             Log(opening ? "open" : "closed");
 
             if (opening)
@@ -305,6 +370,49 @@ namespace TheSpaceBetween
             {
                 closedEvent?.Invoke();
             }
+        }
+
+        // Once per movement: a door that waits in its doorway, or is told to open again while opening, does not restart it.
+        private void PlayMovementSound()
+        {
+            if (soundPlayedFor == state)
+            {
+                return;
+            }
+
+            soundPlayedFor = state;
+            if (PlayCue(moveCueAt, float.MaxValue))
+            {
+                MovementSoundsPlayed++;
+            }
+        }
+
+        private void PlayLockCue()
+        {
+            if (lockCueAt < moveCueAt && PlayCue(lockCueAt, moveCueAt))
+            {
+                LockCuesPlayed++;
+            }
+        }
+
+        // Plays one part of the door's clip, from a time to another (or to its end).
+        private bool PlayCue(float from, float to)
+        {
+            if (movementSound == null || movementSound.clip == null)
+            {
+                return false;
+            }
+
+            float length = movementSound.clip.length;
+            movementSound.Stop();
+            movementSound.time = Mathf.Min(from, length * 0.9f);
+            movementSound.Play();
+            if (to < length)
+            {
+                movementSound.SetScheduledEndTime(AudioSettings.dspTime + (to - from));
+            }
+
+            return true;
         }
 
         //==================== GIZMOS =====================
