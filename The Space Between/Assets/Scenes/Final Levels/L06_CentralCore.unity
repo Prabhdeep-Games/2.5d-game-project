@@ -1761,6 +1761,62 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &264202603
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 264202604}
+  - component: {fileID: 264202605}
+  m_Layer: 0
+  m_Name: Room Activation
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &264202604
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 264202603}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2125222208}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &264202605
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 264202603}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d36529414d386447b358d4f775eeac6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.RoomActivation
+  rooms:
+  - {fileID: 1685766759}
+  - {fileID: 312386123}
+  - {fileID: 1785331068}
+  player: {fileID: 1721849373}
+  returnMargin: 4
+  viewMargin: 6
+  aheadMargin: 20
+  aheadHysteresis: 8
+  logChanges: 0
+  activeRooms: 0
+  currentRoom: 0
 --- !u!1 &283869046
 GameObject:
   m_ObjectHideFlags: 0
@@ -11976,6 +12032,13 @@ MonoBehaviour:
   promptDistance: 2
   promptSize: 0.0035
   promptColor: {r: 0.8, g: 0.82, b: 0.8, a: 0.85}
+  promptFont: {fileID: 0}
+  dramaticMove: 0
+  startHeight: 2.5
+  startDistance: 4
+  pushIn: 1.5
+  moveSeconds: 7
+  lensTighten: 5
   logChanges: 0
   state: 0
   currentPoint: {fileID: 0}
@@ -18081,6 +18144,7 @@ MonoBehaviour:
   zoneBlendSpeed: 8
   framingWeight: 0
   zoneDistance: 0
+  pulseDistance: 0
 --- !u!114 &1888010138
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -21066,6 +21130,7 @@ Transform:
   - {fileID: 1685766761}
   - {fileID: 312386125}
   - {fileID: 1785331069}
+  - {fileID: 264202604}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2133371347

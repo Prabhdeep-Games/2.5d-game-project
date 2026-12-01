@@ -2357,7 +2357,7 @@ Transform:
   m_GameObject: {fileID: 106141695}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3.6341276, y: 2.8522425, z: -24}
+  m_LocalPosition: {x: 3.6338034, y: 2.8522425, z: -24}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -9995,6 +9995,150 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &504072456
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 504072457}
+  - component: {fileID: 504072459}
+  - component: {fileID: 504072458}
+  m_Layer: 0
+  m_Name: Glass Creaking (slot)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &504072457
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 504072456}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1160510984}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &504072458
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 504072456}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59ddf65880f62d745a6949f4ca0f8e13, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.AudioChannel
+  channel: 0
+  baseVolume: 0.9
+--- !u!82 &504072459
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 504072456}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 8300000, guid: 99c07bde7c85c4b4c9061eb6064ba529, type: 3}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &514261438
 GameObject:
   m_ObjectHideFlags: 0
@@ -15776,7 +15920,7 @@ MonoBehaviour:
   blackoutAt: 17
   blackoutSeconds: 2.5
   impactDelay: 0.4
-  silenceSeconds: 1.4
+  silenceSeconds: 2.6
   shards:
   - {fileID: 1192265837}
   - {fileID: 91293042}
@@ -15800,14 +15944,18 @@ MonoBehaviour:
   getUpState: GetUp
   crawlSpeed: 0.47
   chamberHoldSeconds: 2.5
+  crawlCameraDelay: 1.5
+  getUpBlendSeconds: 0.3
   pauseSeconds: 1.2
   standSeconds: 1.6
   hum: {fileID: 2143215899}
   humVolume: 0.5
   humFadeSeconds: 6
   impact: {fileID: 1662495599}
+  creak: {fileID: 504072459}
   crash: {fileID: 1982302637}
   glass: {fileID: 1818659306}
+  glassSeconds: 1.3
   stage: Waiting
 --- !u!1 &859105572
 GameObject:
@@ -22041,6 +22189,10 @@ MonoBehaviour:
   emptySeconds: 2.6
   soundAt: 0.8
   blackSeconds: 1.2
+  slowSeconds: 0
+  slowScale: 0.35
+  slowEaseIn: 0.15
+  slowEaseOut: 0.5
   passageLights:
   - {fileID: 1064340969}
   - {fileID: 118054552}
@@ -22914,6 +23066,7 @@ Transform:
   - {fileID: 2143215897}
   - {fileID: 1662495597}
   - {fileID: 1982302635}
+  - {fileID: 504072457}
   - {fileID: 1818659304}
   - {fileID: 1248517094}
   - {fileID: 2142064908}
@@ -26114,6 +26267,13 @@ MonoBehaviour:
   promptDistance: 2
   promptSize: 0.0035
   promptColor: {r: 0.8, g: 0.82, b: 0.8, a: 0.85}
+  promptFont: {fileID: 0}
+  dramaticMove: 0
+  startHeight: 2.5
+  startDistance: 4
+  pushIn: 1.5
+  moveSeconds: 7
+  lensTighten: 5
   logChanges: 0
   state: 0
   currentPoint: {fileID: 0}
@@ -26986,7 +27146,7 @@ Transform:
   m_GameObject: {fileID: 1365317841}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3.6341276, y: 2.8522425, z: -24}
+  m_LocalPosition: {x: 3.6338034, y: 2.8522425, z: -24}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -33873,7 +34033,7 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 0}
+  m_Resource: {fileID: 8300000, guid: a7b915054433a0a498118bfb49b417cb, type: 3}
   m_PlayOnAwake: 0
   m_Volume: 1
   m_Pitch: 1
@@ -38140,8 +38300,11 @@ MonoBehaviour:
   player: {fileID: 300142502}
   returnMargin: 4
   viewMargin: 6
+  aheadMargin: 20
+  aheadHysteresis: 8
   logChanges: 0
   activeRooms: 0
+  currentRoom: 0
 --- !u!1 &2004255352
 GameObject:
   m_ObjectHideFlags: 0

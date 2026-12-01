@@ -4708,6 +4708,64 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &264202603
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 264202604}
+  - component: {fileID: 264202605}
+  m_Layer: 0
+  m_Name: Room Activation
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &264202604
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 264202603}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1378888061}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &264202605
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 264202603}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d36529414d386447b358d4f775eeac6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.RoomActivation
+  rooms:
+  - {fileID: 510382813}
+  - {fileID: 348112056}
+  - {fileID: 192428829}
+  - {fileID: 1234350693}
+  - {fileID: 6516215}
+  player: {fileID: 965176451}
+  returnMargin: 4
+  viewMargin: 6
+  aheadMargin: 20
+  aheadHysteresis: 8
+  logChanges: 0
+  activeRooms: 0
+  currentRoom: 0
 --- !u!1 &269696324
 GameObject:
   m_ObjectHideFlags: 0
@@ -8078,6 +8136,13 @@ MonoBehaviour:
   promptDistance: 2
   promptSize: 0.0035
   promptColor: {r: 0.8, g: 0.82, b: 0.8, a: 0.85}
+  promptFont: {fileID: 0}
+  dramaticMove: 0
+  startHeight: 2.5
+  startDistance: 4
+  pushIn: 1.5
+  moveSeconds: 7
+  lensTighten: 5
   logChanges: 0
   state: 0
   currentPoint: {fileID: 0}
@@ -9754,6 +9819,9 @@ MonoBehaviour:
   player: {fileID: 965176450}
   minimumSpeed: 5
   playEvery: 2
+  trigger: 0
+  playOnce: 0
+  holdSeconds: 1.1
   slowScale: 0.35
   easeInSeconds: 0.12
   maxAirSeconds: 1.5
@@ -12606,6 +12674,7 @@ MonoBehaviour:
   zoneBlendSpeed: 8
   framingWeight: 0
   zoneDistance: 0
+  pulseDistance: 0
 --- !u!114 &730934013
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -24034,6 +24103,7 @@ Transform:
   - {fileID: 6516216}
   - {fileID: 1007602067}
   - {fileID: 802246292}
+  - {fileID: 264202604}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1380857742
