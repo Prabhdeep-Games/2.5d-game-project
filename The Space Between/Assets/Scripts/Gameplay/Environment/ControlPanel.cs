@@ -187,6 +187,30 @@ namespace TheSpaceBetween
         /// <summary>The text the prompt shows right now, or empty when it is hidden.</summary>
         public string PromptText => prompt != null && prompt.Visible ? prompt.Text : string.Empty;
 
+        /// <summary>True when a panel that switches a security camera is within Radius of a point, in the game plane.</summary>
+        public static bool CameraPanelNear(Vector3 position, float radius)
+        {
+            foreach (ControlPanel panel in panels)
+            {
+                Vector3 offset = panel.transform.position - position;
+                offset.z = 0f;
+                if (offset.sqrMagnitude > radius * radius)
+                {
+                    continue;
+                }
+
+                foreach (Mechanism target in panel.targets)
+                {
+                    if (target is SecurityCamera)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         //==================== PUBLIC API =====================
         /// <summary>Activates the panel as if the player had used it. Respects the response setting.</summary>
         public void Activate()

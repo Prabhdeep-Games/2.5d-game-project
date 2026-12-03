@@ -30,11 +30,20 @@ namespace TheSpaceBetween
         [Tooltip("How much further back the camera sits while wall running, in world units. More shows more of the route ahead but makes the player smaller.")]
         [SerializeField, Min(0f)] private float zoomOut = 3f;
 
-        [Tooltip("How far ahead of the player's movement the camera aims, in seconds of travel. 0 turns look ahead off.")]
+        [Tooltip("How far ahead of the player's movement the camera aims during a wall run, in seconds of travel. On the ground the composer's own Lookahead applies.")]
         [SerializeField, Range(0f, 1f)] private float lookAhead = 0.3f;
 
         [Tooltip("How quickly the camera changes to and from the wall run framing. 1 takes about a second; higher is quicker.")]
         [SerializeField, Min(0.1f)] private float blendSpeed = 2.5f;
+
+        [Tooltip("How much further back the camera sits while a security camera, or a panel that switches one, is near the player, so its view and the way around it can be read.")]
+        [SerializeField, Min(0f)] private float securityZoomOut = 4f;
+
+        [Tooltip("How near a security camera has to be, in world units, for the camera to step back.")]
+        [SerializeField, Min(0f)] private float securityRadius = 16f;
+
+        [Tooltip("How near a panel that switches a camera has to be, in world units.")]
+        [SerializeField, Min(0f)] private float cameraPanelRadius = 6f;
 
         [Tooltip("How quickly the camera moves to the distance of a Camera Zone the player enters or leaves, in units per second.")]
         [SerializeField, Min(0.1f)] private float zoneBlendSpeed = 8f;
@@ -71,6 +80,7 @@ namespace TheSpaceBetween
 
         /// <summary>Extra distance currently added by pulses. Negative is closer.</summary>
         public float PulseDistance => pulseDistance;
+
 
         /// <summary>
         /// A brief change of distance on top of everything else, on real time so slow motion does not stretch it: after
@@ -176,17 +186,21 @@ namespace TheSpaceBetween
             framingWeight = Mathf.MoveTowards(framingWeight, target, blendSpeed * Time.deltaTime);
             float eased = Mathf.SmoothStep(0f, 1f, framingWeight);
 
-            float zoneTarget = CameraZone.ExtraDistanceAt(player.transform.position);
+            Vector3 at = player.transform.position;
+            bool watched = SecurityCamera.AnyNear(at, securityRadius) || ControlPanel.CameraPanelNear(at, cameraPanelRadius);
+            float zoneTarget = Mathf.Max(CameraZone.ExtraDistanceAt(at), watched ? securityZoomOut : 0f);
             zoneDistance = Mathf.MoveTowards(zoneDistance, zoneTarget, zoneBlendSpeed * Time.deltaTime);
 
             pulseDistance = EvaluatePulses();
             composer.CameraDistance = Mathf.Max(baseDistance + zoomOut * eased + zoneDistance + pulseDistance, 1f);
 
+            // From the scene's own look-ahead on the ground to the wall run's, which also leads up and down the wall.
             LookaheadSettings settings = composer.Lookahead;
-            settings.Enabled = lookAhead > 0f;
-            settings.Time = lookAhead * eased;
+            float groundTime = baseLookahead.Enabled ? baseLookahead.Time : 0f;
+            settings.Time = Mathf.Lerp(groundTime, lookAhead, eased);
+            settings.Enabled = settings.Time > 0f;
             settings.Smoothing = LookaheadSmoothing;
-            settings.IgnoreY = false;
+            settings.IgnoreY = eased < 0.5f && baseLookahead.IgnoreY;
             composer.Lookahead = settings;
         }
     }
