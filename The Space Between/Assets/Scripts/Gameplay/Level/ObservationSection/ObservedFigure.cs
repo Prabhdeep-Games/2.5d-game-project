@@ -4,9 +4,10 @@ using UnityEngine;
 namespace TheSpaceBetween
 {
     /// <summary>
-    /// The figure in the observed chamber. While the player observes it through its Observation Point, it stands still;
-    /// after Still Seconds of continuous observing it starts to fade, slowly, over Fade Seconds, never in one step.
-    /// Leaving observation stops the fade where it is. Once it has faded completely it stays gone for the rest of the
+    /// The figure in the observed chamber. With an Observation Point it reacts to being observed: it stands still for Still
+    /// Seconds of continuous observing, then fades, slowly, over Fade Seconds, never in one step; leaving observation stops
+    /// the fade where it is. Without one, it reacts to the player arriving: once the player is within Reach Distance of it
+    /// (along the route), it stands still for Still Seconds and then fades out completely. Once it has faded completely it stays gone for the rest of the
     /// playthrough, so a second look shows an empty room and the player cannot be sure it was ever there.
     ///
     /// Its renderers use a transparent material (rendered just before the glass in front of it, so the two never fight),
@@ -14,8 +15,11 @@ namespace TheSpaceBetween
     /// </summary>
     public sealed class ObservedFigure : MonoBehaviour
     {
-        [Tooltip("The Observation Point that looks into this chamber.")]
+        [Tooltip("Optional: the Observation Point that looks into this chamber. Empty: the figure fades when the player arrives.")]
         [SerializeField] private ObservationPoint point;
+
+        [Tooltip("Without an Observation Point: how close along the route, in world units, the player comes before it starts.")]
+        [SerializeField, Min(0f)] private float reachDistance = 6f;
 
         [Tooltip("Real seconds of observing during which the figure simply stands still.")]
         [SerializeField, Min(0f)] private float stillSeconds = 3f;
@@ -25,6 +29,9 @@ namespace TheSpaceBetween
 
         [ReadOnly, SerializeField] private float watched;
         [ReadOnly, SerializeField, Range(0f, 1f)] private float presence = 1f;
+
+        private Transform player;
+        private bool arrived;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private readonly List<Material> materials = new List<Material>();
@@ -53,9 +60,27 @@ namespace TheSpaceBetween
             }
         }
 
+        private void Start()
+        {
+            PlaceholderPlayerController controller = FindAnyObjectByType<PlaceholderPlayerController>();
+            player = controller != null ? controller.transform : null;
+        }
+
+        // Observed through its point, or (without one) the player has reached it, after which it plays out to the end.
+        private bool Watching()
+        {
+            if (point != null)
+            {
+                return point.IsObserving;
+            }
+
+            arrived |= player != null && Mathf.Abs(player.position.x - transform.position.x) <= reachDistance;
+            return arrived;
+        }
+
         private void Update()
         {
-            if (point == null || Gone || !point.IsObserving)
+            if (Gone || !Watching())
             {
                 return;
             }

@@ -10,7 +10,8 @@ namespace TheSpaceBetween
     /// 1. A held camera shows the empty floor while the loading screen clears.
     /// 2. The protagonist drops in from above the frame (still falling from the last level) and lands at Land At.
     /// 3. The landing roll, with the ordinary landing dust and sound, and they come up standing.
-    /// 4. A moment standing, then the camera goes back to the gameplay camera and control returns.
+    /// 4. A moment standing. With Walk On Seconds, they then walk on a few steps (glancing at Glance At on the way, if set:
+    ///    a brief turn of the head, nothing more), then the camera goes back to the gameplay camera and control returns.
     ///
     /// It plays once, when the level begins at its first room: loaded from the Hole Jump, by Continue at the first room,
     /// or opened directly with the player near Land At. Loaded at a later room it is skipped, and a restart of the room
@@ -62,6 +63,20 @@ namespace TheSpaceBetween
 
         [Tooltip("Standing after the roll, before control comes back.")]
         [SerializeField, Min(0f)] private float afterSeconds = 0.6f;
+
+        //==================== WALK ON =====================
+        [Header("Walk On (optional)")]
+        [Tooltip("Seconds the protagonist walks on after getting up, before control returns. 0 hands control back standing.")]
+        [SerializeField, Min(0f)] private float walkOnSeconds;
+
+        [Tooltip("Pace of that walk, in units per second. 1.58 is the Walking clip's own speed.")]
+        [SerializeField, Min(0.5f)] private float walkOnSpeed = 1.58f;
+
+        [Tooltip("Optional: something the protagonist glances at while walking on, such as a wreck by the wall. Only the head turns.")]
+        [SerializeField] private Transform glanceAt;
+
+        [Tooltip("Seconds the glance lasts, from turning to it to looking ahead again.")]
+        [SerializeField, Min(0.2f)] private float glanceSeconds = 1.3f;
 
         //==================== DEBUG =====================
         [Header("Debug")]
@@ -229,6 +244,11 @@ namespace TheSpaceBetween
             // 4. Up on their feet, a moment, then back to play.
             stage = "Standing";
             yield return WaitReal(afterSeconds);
+            if (walkOnSeconds > 0f)
+            {
+                yield return WalkOn(body, animator, driver);
+            }
+
             if (holdCamera != null)
             {
                 holdCamera.enabled = false;
@@ -243,6 +263,71 @@ namespace TheSpaceBetween
         {
             stage = why;
             Finished = true;
+        }
+
+        /// <summary>How far the head is turned towards Glance At right now: 0 looking ahead, 1 fully turned.</summary>
+        public float GlanceWeight { get; private set; }
+
+        // A few steps on, with the glance on the way; the body is moved here, as in the other cutscenes.
+        private IEnumerator WalkOn(CharacterController body, Animator animator, PlayerAnimationDriver driver)
+        {
+            stage = "Walking On";
+            player.enabled = false;
+            if (driver != null)
+            {
+                driver.enabled = false;
+            }
+
+            glanceHead = animator != null ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
+            glanceBody = animator != null ? animator.transform : null;
+            float t = 0f;
+            float glanceFrom = Mathf.Max(0f, (walkOnSeconds - glanceSeconds) * 0.35f);
+            while (t < walkOnSeconds)
+            {
+                float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                t += dt;
+                float ease = Mathf.Clamp01((walkOnSeconds - t) / 0.35f) * Mathf.Clamp01(t / 0.3f);
+                body.Move(new Vector3(facing * walkOnSpeed * ease * dt, -2f * dt, 0f));
+                if (animator != null)
+                {
+                    animator.SetFloat("Speed", walkOnSpeed * ease);
+                }
+
+                float g = (t - glanceFrom) / glanceSeconds;
+                GlanceWeight = glanceAt != null && g > 0f && g < 1f ? Mathf.Sin(g * Mathf.PI) : 0f;
+                yield return null;
+            }
+
+            GlanceWeight = 0f;
+            if (animator != null)
+            {
+                animator.SetFloat("Speed", 0f);
+            }
+
+            player.ResetMotion();
+            player.enabled = true;
+            if (driver != null)
+            {
+                driver.enabled = true;
+            }
+        }
+
+        private Transform glanceHead;
+        private Transform glanceBody;
+
+        // After the Animator has posed the body: the head turns towards Glance At, by at most 50 degrees.
+        private void LateUpdate()
+        {
+            if (GlanceWeight <= 0f || glanceHead == null || glanceBody == null || glanceAt == null)
+            {
+                return;
+            }
+
+            Vector3 ahead = glanceBody.forward;
+            Vector3 toTarget = glanceAt.position - glanceHead.position;
+            Quaternion turn = Quaternion.FromToRotation(ahead, toTarget.normalized);
+            turn = Quaternion.RotateTowards(Quaternion.identity, turn, 50f);
+            glanceHead.rotation = Quaternion.Slerp(Quaternion.identity, turn, GlanceWeight) * glanceHead.rotation;
         }
 
         private static bool InRoll(Animator animator)

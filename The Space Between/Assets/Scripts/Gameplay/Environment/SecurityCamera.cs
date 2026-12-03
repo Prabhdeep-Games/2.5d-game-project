@@ -17,6 +17,12 @@ namespace TheSpaceBetween
     /// can read the blind spots. It is yellow while watching and red while the alarm holds the lockdown.
     /// The camera is itself a mechanism: a control panel can switch it off, which ends any lockdown at once.
     ///
+    /// Locks While On holds other mechanisms in lockdown for as long as the camera is switched on, seen or not: an exit
+    /// that only opens once the camera has been switched off at its panel.
+    ///
+    /// With a Sweep Angle the camera pans slowly back and forth across its view (pausing at each end), so the player can
+    /// watch it and time a crossing; Sweep Pivot is the part of the model that turns with it.
+    ///
     /// With Hold Until Cleared on, being seen once is enough: the lockdown stays until ClearAlarm is called (wire
     /// the room reset to it) or the camera is switched off. Without it, waiting out of view would always open the
     /// door again.
@@ -56,6 +62,21 @@ namespace TheSpaceBetween
         [Header("Response")]
         [Tooltip("Mechanisms held in lockdown while the camera sees a watched object: doors close, platforms stop.")]
         [SerializeField] private List<Mechanism> locksDown = new List<Mechanism>();
+
+        [Tooltip("Mechanisms held in lockdown for as long as the camera is switched on, whether it sees anyone or not.")]
+        [SerializeField] private List<Mechanism> locksWhileOn = new List<Mechanism>();
+
+        [Tooltip("Optional: the camera pans this many degrees back and forth across its view. 0 keeps it still.")]
+        [SerializeField, Range(0f, 120f)] private float sweepAngle;
+
+        [Tooltip("Seconds one pan across takes.")]
+        [SerializeField, Min(0.5f)] private float sweepSeconds = 4f;
+
+        [Tooltip("Seconds it holds still at each end of the pan.")]
+        [SerializeField, Min(0f)] private float sweepPause = 1.5f;
+
+        [Tooltip("Optional: the part of the camera model that turns with the pan.")]
+        [SerializeField] private Transform sweepPivot;
 
         [Tooltip("Seconds the lockdown lasts after the camera last saw a watched object. Ignored when Hold Until Cleared is on.")]
         [SerializeField, Min(0f)] private float releaseDelay = 1.5f;
@@ -172,11 +193,14 @@ namespace TheSpaceBetween
             EndAlarm();
         }
 
+        /// <summary>The current pan away from the camera's resting view, in degrees.</summary>
+        public float SweepOffset => sweepOffset;
+
         public Vector3 ViewDirection
         {
             get
             {
-                Vector3 direction = transform.TransformDirection(localViewDirection);
+                Vector3 direction = Quaternion.AngleAxis(sweepOffset, Vector3.forward) * transform.TransformDirection(localViewDirection);
                 direction.z = 0f;
                 return direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector3.down;
             }
@@ -267,8 +291,42 @@ namespace TheSpaceBetween
             UpdateColors();
         }
 
+        private static readonly List<SecurityCamera> Present = new List<SecurityCamera>();
+        private float sweepOffset;
+        private float sweepClock;
+
+        /// <summary>True when any security camera in play is within Radius of a point, in the game plane.</summary>
+        public static bool AnyNear(Vector3 position, float radius)
+        {
+            foreach (SecurityCamera watcher in Present)
+            {
+                Vector3 offset = watcher.transform.position - position;
+                offset.z = 0f;
+                if (offset.sqrMagnitude <= radius * radius)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void OnEnable()
+        {
+            Present.Add(this);
+        }
+
         protected override void OnDisable()
         {
+            Present.Remove(this);
+            for (int i = 0; i < locksWhileOn.Count; i++)
+            {
+                if (locksWhileOn[i] != null)
+                {
+                    locksWhileOn[i].SetLockdown(this, false);
+                }
+            }
+
             EndAlarm();
             base.OnDisable();
         }
@@ -283,8 +341,18 @@ namespace TheSpaceBetween
 
         private void Update()
         {
+            // Checked every frame: a room switched off and on again clears its mechanisms' lockdowns.
+            for (int i = 0; i < locksWhileOn.Count; i++)
+            {
+                if (locksWhileOn[i] != null)
+                {
+                    locksWhileOn[i].SetLockdown(this, IsActive);
+                }
+            }
+
             if (IsActive)
             {
+                Sweep();
                 isSeeing = SeesAnyWatched();
 
                 // The build-up: a glimpse is forgiven, staying in view for Detection Seconds is not.
@@ -314,6 +382,30 @@ namespace TheSpaceBetween
 
             UpdateCone();
             UpdateColors();
+        }
+
+        // Back and forth across Sweep Angle, eased, with a pause at each end; the cone and the pivot follow.
+        private void Sweep()
+        {
+            if (sweepAngle <= 0f)
+            {
+                return;
+            }
+
+            sweepClock += Time.deltaTime;
+            float cycle = 2f * (sweepSeconds + sweepPause);
+            float t = sweepClock % cycle;
+            float half = sweepSeconds + sweepPause;
+            float leg = t < half ? t : t - half;
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(leg / sweepSeconds));
+            float from = t < half ? -0.5f : 0.5f;
+            float to = -from;
+            float previous = sweepOffset;
+            sweepOffset = Mathf.Lerp(from, to, k) * sweepAngle;
+            if (sweepPivot != null)
+            {
+                sweepPivot.rotation = Quaternion.AngleAxis(sweepOffset - previous, Vector3.forward) * sweepPivot.rotation;
+            }
         }
 
         //==================== DETECTION =====================

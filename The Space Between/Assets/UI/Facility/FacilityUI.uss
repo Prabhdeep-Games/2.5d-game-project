@@ -38,6 +38,24 @@
     background-color: rgb(18, 22, 25);
 }
 
+/* ---------- Cutscene letterbox ---------- */
+
+.fui-letterbox {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+    background-color: rgb(6, 7, 8);
+}
+
+.fui-letterbox-top {
+    top: 0;
+}
+
+.fui-letterbox-bottom {
+    bottom: 0;
+}
+
 /* ---------- Shared text ---------- */
 
 .fui-heading {

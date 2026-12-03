@@ -992,17 +992,18 @@ namespace TheSpaceBetween
                 return;
             }
 
-            // Letting go of run or of the movement keys lets go of the surface. Only once the player has run on it, so a
-            // surface reached without running, such as a steep slope landed on, is still slid down and can be run up.
+            // Letting go of the movement keys lets go of the surface. Only once the player has run on it, so a surface reached
+            // without running, such as a steep slope landed on, is still slid down and can be run up.
             ranOnThisWall |= isRunning;
-            if (ranOnThisWall && !isRunning)
+            if (ranOnThisWall && Mathf.Abs(input) <= FacingInputThreshold)
             {
                 LetGo(input);
                 return;
             }
 
             // Run plus either movement key keeps running along the surface, so a key still held from the last wall
-            // keeps the run going. A surface not run on yet is slid slowly down.
+            // keeps the run going. Without run (released on the wall, or a surface not run on yet) the player stays on the
+            // surface, still running against it, and is dragged slowly down it.
             float targetSpeed = isRunning ? runSpeed : -wallSlideSpeed;
             surfaceSpeed = Mathf.MoveTowards(surfaceSpeed, targetSpeed, SurfaceAcceleration * Time.deltaTime);
 

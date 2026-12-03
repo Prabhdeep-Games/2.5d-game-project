@@ -14,9 +14,9 @@ namespace TheSpaceBetween
     ///
     /// After the impact the glass creaks, then smashes (the Glass Creak and Glass slots).
     ///
-    /// The Awakening: an emergency strip fades up on the damaged chamber, seen from low down, with the protagonist already
-    /// lying still inside it (put there in the black). The protagonist crawls out through the broken front towards the
-    /// service corridor and gets up, the whole clip, then the gameplay camera takes over and walking is handed to the player
+    /// The Awakening: the moment the tank breaks, the protagonist starts to crawl out through its broken front, in the black.
+    /// An emergency strip fades up on the damaged chamber, seen from low down, on them already crawling towards the service
+    /// corridor; they stop for a still moment on the floor and get up, the whole clip, then the gameplay camera takes over and walking is handed to the player
     /// (Opening Controls), which brings up the move prompt. Movement and its animation stay off until that hand-over.
     ///
     /// The crawl and the getting up play only when the Protagonist's Animator has the states named below. Until those clips
@@ -123,10 +123,10 @@ namespace TheSpaceBetween
         [Tooltip("Units per second the protagonist crawls.")]
         [SerializeField, Min(0.1f)] private float crawlSpeed = 0.7f;
 
-        [Tooltip("Real seconds the low camera holds on the chamber once the light is up, before the crawl. The protagonist is already there, still, in the first pose of the crawl.")]
+        [Tooltip("Without the crawl clips only: real seconds the low camera holds on the chamber once the light is up. With them, the crawl starts as the tank breaks and there is no hold.")]
         [SerializeField, Min(0f)] private float chamberHoldSeconds = 2.5f;
 
-        [Tooltip("Real seconds the crawl is seen from the low chamber camera before the close camera takes over.")]
+        [Tooltip("Real seconds after the light starts to come up that the close camera takes over the crawl from the low chamber camera.")]
         [SerializeField, Min(0f)] private float crawlCameraDelay = 1.5f;
 
         [Tooltip("Real seconds the end of getting up blends into standing.")]
@@ -329,8 +329,9 @@ namespace TheSpaceBetween
             Show(chamberCamera);
             Hide(transportCamera);
 
-            // In the black the protagonist is put in the broken chamber, still, in the first pose of the crawl, so the light
-            // comes up on them already there and nothing appears out of nowhere.
+            // As the tank breaks the protagonist is put in the broken chamber and starts to crawl at once, in the black, so
+            // the light comes up on them already dragging themselves out and nothing appears out of nowhere.
+            bool crawling = false;
             if (HasCrawlAnimation)
             {
                 if (driver != null)
@@ -345,9 +346,11 @@ namespace TheSpaceBetween
                 CharacterController skin = player.GetComponent<CharacterController>();
                 Place(crawlStart.position + Vector3.up * (skin != null ? skin.skinWidth : 0f));
                 animator.Play(crawlState, 0, 0f);
-                animator.speed = 0f;
+                animator.speed = 1f;
                 animator.Update(0f);
                 HidePlayer(false);
+                crawling = true;
+                StartCoroutine(Crawl(() => crawling = false));
             }
 
             yield return Wait(darkAfterCrashSeconds);
@@ -361,7 +364,10 @@ namespace TheSpaceBetween
             }
 
             Set(emergencyLights, emergencyTargets, 1f);
-            yield return Wait(chamberHoldSeconds);
+            if (!HasCrawlAnimation)
+            {
+                yield return Wait(chamberHoldSeconds);
+            }
 
             if (driver != null)
             {
@@ -370,41 +376,18 @@ namespace TheSpaceBetween
 
             if (HasCrawlAnimation)
             {
-                // The crawl: the protagonist, already lying there, starts to drag out of the broken front, first seen from
-                // the low camera, then close, onto the corridor floor.
+                // The rest of the crawl, if the light came up before the protagonist reached the corridor floor.
                 stage = "Crawl";
-                animator.speed = 1f;
-                float crawlFrom = Time.unscaledTime;
-                bool close = false;
-                CharacterController body = player.GetComponent<CharacterController>();
-                while (player.transform.position.x < standPoint.position.x)
+                while (crawling)
                 {
-                    if (!close && Time.unscaledTime - crawlFrom >= crawlCameraDelay)
-                    {
-                        close = true;
-                        Show(crawlCamera);
-                    }
-
-                    float step = crawlSpeed * Mathf.Min(Time.unscaledDeltaTime, 0.05f);
-                    if (body != null && body.enabled)
-                    {
-                        body.Move(new Vector3(step, -2f * Time.unscaledDeltaTime, 0f));
-                    }
-                    else
-                    {
-                        player.transform.position += Vector3.right * step;
-                    }
-
                     yield return null;
                 }
 
-                if (!close)
-                {
-                    Show(crawlCamera);
-                }
-
+                // A still moment on the floor: the crawl stops with the body, instead of crawling on the spot.
                 stage = "Pause";
+                animator.speed = 0f;
                 yield return Wait(pauseSeconds);
+                animator.speed = 1f;
 
                 // Getting up plays to its end before it settles into standing. (It used to be cut after the crawl clip's
                 // length, two thirds of the way up, and the rest was a blend that slid the body sideways with no step.)
@@ -664,6 +647,42 @@ namespace TheSpaceBetween
 
         // Fades a playing sound out after a delay and stops it, through its Audio Channel when it has one so the volume
         // settings still apply; the volume is put back for the next time it plays.
+        // The crawl out of the broken front onto the corridor floor, from the moment the tank breaks. It runs alongside the
+        // emergency light coming up: first seen from the low camera, then close once the light has been up a moment.
+        private IEnumerator Crawl(System.Action done)
+        {
+            float crawlFrom = Time.unscaledTime;
+            bool close = false;
+            CharacterController body = player.GetComponent<CharacterController>();
+            while (player.transform.position.x < standPoint.position.x)
+            {
+                if (!close && Time.unscaledTime - crawlFrom >= darkAfterCrashSeconds + crawlCameraDelay)
+                {
+                    close = true;
+                    Show(crawlCamera);
+                }
+
+                float step = crawlSpeed * Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                if (body != null && body.enabled)
+                {
+                    body.Move(new Vector3(step, -2f * Time.unscaledDeltaTime, 0f));
+                }
+                else
+                {
+                    player.transform.position += Vector3.right * step;
+                }
+
+                yield return null;
+            }
+
+            if (!close)
+            {
+                Show(crawlCamera);
+            }
+
+            done();
+        }
+
         private static IEnumerator FadeOut(AudioSource source, float fadeSeconds, float afterSeconds = 0f)
         {
             if (source == null || !source.isPlaying)

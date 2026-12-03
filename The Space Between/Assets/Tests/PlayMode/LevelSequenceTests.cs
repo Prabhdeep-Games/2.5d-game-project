@@ -71,6 +71,7 @@ namespace TheSpaceBetween.Tests
         {
             Time.timeScale = 1f;
             Time.fixedDeltaTime = 0.02f;
+            GameSettings.UseBuiltInJumpKey();
             foreach (string key in ProgressKeys)
             {
                 PlayerPrefs.DeleteKey(key);
@@ -106,11 +107,31 @@ namespace TheSpaceBetween.Tests
         //==================== HELPERS =====================
         private IEnumerator Load(string scene)
         {
-            yield return SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
+            yield return LoadByName(scene);
             yield return null;
             Gather();
             yield return WaitReal(0.5f);
             yield return WaitForTheWalkIn();
+        }
+
+        // Levels left out of the active build profile cannot be loaded by name in Play Mode; in the Editor they are loaded
+        // from their asset instead, so every level stays testable whichever levels the build includes.
+        private static AsyncOperation LoadByName(string scene)
+        {
+#if UNITY_EDITOR
+            if (!Application.CanStreamedLevelBeLoaded(scene))
+            {
+                foreach (string guid in UnityEditor.AssetDatabase.FindAssets(scene + " t:Scene"))
+                {
+                    string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                    if (System.IO.Path.GetFileNameWithoutExtension(path) == scene)
+                    {
+                        return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
+                    }
+                }
+            }
+#endif
+            return SceneManager.LoadSceneAsync(scene, LoadSceneMode.Single);
         }
 
         // A level that opens on the protagonist walking in (L03): tests of the level itself start once control is back.
@@ -261,8 +282,11 @@ namespace TheSpaceBetween.Tests
 
         private IEnumerator ReleaseAll()
         {
+            // A frame apart: two releases in one frame can leave the first key held.
             Release(keyboard.leftShiftKey);
+            yield return null;
             Release(keyboard.dKey);
+            yield return null;
             Release(keyboard.aKey);
             yield return null;
         }
@@ -775,9 +799,16 @@ namespace TheSpaceBetween.Tests
             yield return WaitRealUntil(() => !SlowMotionMoment.AnyActive, 4f);
             yield return WaitReal(0.3f);
             Assert.IsTrue(player.IsWallRunning, "Climbing.");
+
+            // Letting go of the direction leaves the wall (letting go of run alone drags the player down it, still on it).
+            // (A frame apart: two releases in one frame leave the first key held.)
+            Release(keyboard.dKey);
+            yield return null;
             Release(keyboard.leftShiftKey);
+            yield return null;
+            Assert.IsFalse(keyboard.dKey.isPressed || keyboard.leftShiftKey.isPressed, "Both keys are up.");
             yield return WaitRealUntil(() => ascent.State == WallRunAscent.AscentState.Frozen, 10f);
-            Assert.AreEqual(WallRunAscent.AscentState.Frozen, ascent.State, $"Letting go and falling starts the recovery. At {player.transform.position}");
+            Assert.AreEqual(WallRunAscent.AscentState.Frozen, ascent.State, $"Letting go and falling starts the recovery. At {player.transform.position}, {Describe()}, run {player.RunAction.IsPressed()}, shift {keyboard.leftShiftKey.isPressed}, wall {player.IsWallRunning}");
             Assert.AreEqual(1, ascent.Falls);
             Assert.AreEqual(0f, Time.timeScale, "The game waits, frozen.");
             Assert.AreEqual(ascent.RecoveryHold.position.x, X, 0.3f, "Back at the start of the climb, just before the first wall.");
@@ -793,7 +824,10 @@ namespace TheSpaceBetween.Tests
             FacilityUI.Current.Resume();
             yield return WaitReal(0.3f);
             Assert.AreEqual(0f, Time.timeScale, "Still frozen after a pause.");
-            Assert.AreEqual(WallRunAscent.AscentState.Frozen, ascent.State, "Only Run plus the direction resume it (D alone is held).");
+            Assert.AreEqual(WallRunAscent.AscentState.Frozen, ascent.State, "Only Run plus the direction resume it.");
+            Press(keyboard.dKey);
+            yield return WaitReal(0.3f);
+            Assert.AreEqual(WallRunAscent.AscentState.Frozen, ascent.State, "D alone does not.");
 
             Press(keyboard.leftShiftKey);
             yield return WaitRealUntil(() => ascent.State != WallRunAscent.AscentState.Frozen, 2f);
@@ -828,9 +862,7 @@ namespace TheSpaceBetween.Tests
             float takenAt = Time.realtimeSinceStartup;
             foreach (SecurityDrone drone in drones)
             {
-                Assert.AreEqual(SecurityDrone.DroneState.Holding, drone.State, "The drones wait below.");
-                Camera seen = Camera.main;
-                Assert.IsFalse(drone.IsVisible(), $"They are out of the frame for now. '{drone.name}' at {drone.transform.position} (route {drone.RouteDistance:F1}, gap {drone.Gap:F1}); camera at {seen.transform.position}, view {seen.ViewportToWorldPoint(new Vector3(0f, 0f, 41f))} to {seen.ViewportToWorldPoint(new Vector3(1f, 1f, 41f))}; player at {player.transform.position}");
+                Assert.AreEqual(SecurityDrone.DroneState.Holding, drone.State, "The drones, still after the protagonist, stop for the endpoint.");
             }
 
             // A slow-motion beat before the camera lets go, then normal time as it slows to a stop.
@@ -870,7 +902,8 @@ namespace TheSpaceBetween.Tests
             }
 
             Assert.IsTrue(dronesSeen, $"The drones come up into the still view after the protagonist. {where}camera at {view.transform.position}, view {view.ViewportToWorldPoint(new Vector3(0f, 0f, 41f))} to {view.ViewportToWorldPoint(new Vector3(1f, 1f, 41f))}");
-            Assert.Less(seenAfter, 2.5f, "The drones arrive soon after the protagonist has gone.");
+            // (This test teleports past the climb, so the drones start further back than in play, where they trail 8 m behind.)
+            Assert.Less(seenAfter, 3f, "The drones arrive soon after the protagonist has gone.");
             Assert.AreEqual(0f, Vector3.Distance(cameraAt, view.transform.position), 0.01f, "The camera holds.");
             yield return WaitRealUntil(() => end.Stage == "Black", 4f);
             Assert.Greater(FacilityUI.Current.Darkness, 0.99f, "Cut to black.");
@@ -962,24 +995,24 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual("CM Chamber (low)", ActiveCamera(), "The low camera on the damaged chamber.");
             Assert.IsFalse(smash.isPlaying, "Only the first smash of the recording is heard.");
 
-            // The protagonist is already lying in the broken chamber as the light comes up, so nothing pops into view later.
+            // The crawl started the moment the tank broke, in the black, so the light comes up on the protagonist already
+            // dragging themselves out of the chamber, and nothing pops into view later.
             Animator body = player.GetComponentInChildren<Animator>();
+            float crawlStartX = FindNamed("Crawl Start").transform.position.x;
             Assert.IsTrue(player.GetComponentInChildren<SkinnedMeshRenderer>().enabled, "The protagonist is in the chamber as the light comes up.");
-            Assert.IsTrue(body.GetCurrentAnimatorStateInfo(0).IsName("Crawl") && body.speed == 0f, "Still, in the first pose of the crawl, not standing.");
-            Assert.AreEqual(FindNamed("Crawl Start").transform.position.x, X, 0.05f, "In the chamber.");
+            Assert.IsTrue(body.GetCurrentAnimatorStateInfo(0).IsName("Crawl") && body.speed == 1f, "Already crawling, not standing or still.");
+            Assert.Greater(X, crawlStartX + 0.5f, "Crawling since the tank broke, in the dark.");
+            Assert.Less(X, FindNamed("Stand Point").transform.position.x, "Still in the chamber's mouth.");
             float lyingY = player.transform.position.y;
-            float startX = X;
-            Press(keyboard.dKey);
-            yield return WaitReal(1f);
-            Release(keyboard.dKey);
-            Assert.AreEqual(startX, X, 0.01f, "No control before the awakening ends.");
+            Assert.IsFalse(player.enabled, "No control before the awakening ends.");
             // The crawl out of the broken tank and the getting up now play on screen (Mixamo Crawling and Standing).
             Assert.IsTrue(opening.HasCrawlAnimation, "The Protagonist has the Crawl and GetUp states.");
             yield return WaitRealUntil(() => opening.Stage == "Crawl", 12f);
             Assert.AreEqual("Crawl", opening.Stage, "The protagonist crawls out, seen.");
-            yield return WaitReal(0.3f);
-            Assert.IsTrue(body.GetCurrentAnimatorStateInfo(0).IsName("Crawl") && body.speed == 1f, "The crawl clip plays from that pose.");
-            Assert.AreEqual(lyingY, player.transform.position.y, 0.01f, "The body does not rise as the crawl starts.");
+            Assert.IsTrue(body.GetCurrentAnimatorStateInfo(0).IsName("Crawl") && body.speed == 1f, "The crawl clip plays on.");
+            Assert.AreEqual(lyingY, player.transform.position.y, 0.01f, "The body does not rise while crawling.");
+            yield return WaitRealUntil(() => opening.Stage == "Pause", 8f);
+            Assert.AreEqual(0f, body.speed, "When the crawl ends the body rests still, instead of crawling on the spot.");
             yield return WaitRealUntil(() => opening.Stage == "Getting Up", 30f);
             Assert.AreEqual("Getting Up", opening.Stage, $"Then gets up. At {player.transform.position}");
 
@@ -1026,7 +1059,7 @@ namespace TheSpaceBetween.Tests
             yield return WaitRealUntil(() => ActiveCamera() == "CM Follow Camera", 3f);
             Assert.AreEqual("CM Follow Camera", ActiveCamera(), "Back to the gameplay camera.");
 
-            startX = X;
+            float startX = X;
             Press(keyboard.dKey);
             yield return null;
             Press(keyboard.leftShiftKey);
@@ -1303,16 +1336,226 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual(1f, lowest, "The second attempt keeps normal time.");
         }
 
+        private ContainmentBreachSequence Breach() => Object.FindAnyObjectByType<ContainmentBreachSequence>(FindObjectsInactive.Include);
+
+        private static bool Humming(SecurityDrone drone)
+        {
+            AudioSource hum = drone.GetComponentInChildren<AudioSource>(true);
+            return hum != null && hum.isPlaying;
+        }
+
         [UnityTest]
-        public IEnumerator Level05_CatchingTheFragment_LeadsToTheCore_WithWhoWasI()
+        public IEnumerator Level05_TheDarkCorridor_OpensQuiet_ADistantDroneIsHeardNotSeen_ThenTheBreachDropsTheDrones()
         {
             yield return Load(Level05);
+            ContainmentBreachSequence breach = Breach();
+            ChaseTarget fragment = Object.FindAnyObjectByType<ChaseTarget>();
+            Assert.Less(X, breach.DistantPassAt, $"The level opens in the dark corridor, before anything happens. At {player.transform.position}");
+            Assert.AreEqual("Dark Corridor", breach.Stage);
+            foreach (SecurityDrone drone in Drones())
+            {
+                Assert.AreEqual(SecurityDrone.DroneState.Dormant, drone.State, $"'{drone.name}' waits.");
+                Assert.IsFalse(Humming(drone), $"Quiet: '{drone.name}' is silent.");
+            }
+
+            Assert.Greater(fragment.Lead, 14f, "The fragment is far ahead, out of reach.");
+            Assert.AreEqual("waiting", fragment.State, "It waits until the player comes near.");
+
+            // The distant pass: heard, behind the walls, and nothing else moves.
+            yield return WalkTo(breach.DistantPassAt + 1.5f);
+            SecurityDrone distant = breach.DistantDrone;
+            Assert.IsTrue(breach.DistantSent, "Passing the spot sends the distant drone.");
+            Assert.AreEqual(SecurityDrone.DroneState.Exiting, distant.State);
+            Assert.IsTrue(Humming(distant), "Its hum is heard.");
+            Assert.Greater(distant.transform.position.z, 10f, "It flies far behind the corridor.");
+            Vector3 eye = Camera.main.transform.position;
+            Assert.IsTrue(Physics.Linecast(eye, distant.transform.position, ~0, QueryTriggerInteraction.Ignore), "The corridor's walls hide it from view.");
+            foreach (SecurityDrone drone in breach.ChaseDrones)
+            {
+                Assert.AreEqual(SecurityDrone.DroneState.Dormant, drone.State, "The chase drones still wait.");
+            }
+
+            yield return WaitRealUntil(() => distant.State == SecurityDrone.DroneState.Gone, 12f);
+            Assert.AreEqual(SecurityDrone.DroneState.Gone, distant.State, "The distant drone flies on and is gone.");
+            Assert.IsFalse(Humming(distant), "Its hum fades with it.");
+            Assert.AreEqual("waiting", fragment.State, "Still nothing moves.");
+
+            // The breach: the fragment bolts and the drones drop in behind.
+            float fragmentStart = fragment.transform.position.x;
+            yield return WalkTo(breach.BreachAt + 1f);
+            Assert.IsTrue(breach.Breached, "Walking on starts the breach.");
+            yield return WaitReal(0.4f);
+            Assert.Greater(fragment.transform.position.x, fragmentStart + 1f, $"The fragment bolts. Lead {fragment.Lead:F1}");
+            float[] startDistances = new float[breach.ChaseDrones.Length];
+            for (int i = 0; i < breach.ChaseDrones.Length; i++)
+            {
+                SecurityDrone drone = breach.ChaseDrones[i];
+                Assert.IsTrue(drone.State == SecurityDrone.DroneState.Searching || drone.State == SecurityDrone.DroneState.Pursuing, $"'{drone.name}' hunts: {drone.State}");
+                Assert.IsTrue(Humming(drone), $"'{drone.name}' hums.");
+                Assert.Less(drone.transform.position.x, X, $"'{drone.name}' comes from behind.");
+                startDistances[i] = drone.RouteDistance;
+            }
+
+            yield return HoldRun();
+            yield return WaitReal(2.5f);
+            yield return ReleaseAll();
+            for (int i = 0; i < breach.ChaseDrones.Length; i++)
+            {
+                SecurityDrone drone = breach.ChaseDrones[i];
+                Assert.Greater(drone.RouteDistance, startDistances[i] + 3f, $"'{drone.name}' follows the player down the corridor.");
+                Assert.Less(drone.transform.position.x, X, $"'{drone.name}' stays behind a running player.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Level05_TheGallerySearch_TheDronesOvershoot_TheLandingHides_BeingSeenIsContained_WaitingThemOutSendsThemAway()
+        {
+            yield return Load(Level05);
+            DroneSearchBeat search = Object.FindAnyObjectByType<DroneSearchBeat>(FindObjectsInactive.Include);
+            float floor = FloorBelow(search.StartAt + 0.6f, 25f);
+            Bounds cover = FindNamed("Service Landing (cover)").GetComponent<Collider>().bounds;
+            Assert.AreEqual(16f, floor, 0.1f, "The gallery floor.");
+            Assert.Less(cover.min.y - floor, 2.6f, "The landing is low enough to hide under...");
+            Assert.Greater(cover.min.y - floor, 2.2f, "...and high enough to stand under.");
+
+            // The drones overshoot: from behind, they fly on past the player, ahead, to search.
+            TeleportToFeet(new Vector3(search.StartAt + 0.4f, floor, 0f));
+            yield return WaitRealUntil(() => search.Stage == "Overshoot", 2f);
+            Assert.AreEqual("Overshoot", search.Stage, "Coming out of the shaft starts the search.");
+            foreach (SecurityDrone drone in search.Drones)
+            {
+                Assert.Less(drone.transform.position.x, X, $"'{drone.name}' comes from behind.");
+            }
+
+            yield return WaitRealUntil(() => search.Stage == "Searching", 4f);
+            Assert.AreEqual("Searching", search.Stage);
+            foreach (SecurityDrone drone in search.Drones)
+            {
+                Assert.AreEqual(SecurityDrone.DroneState.Scripted, drone.State, $"The search moves '{drone.name}'.");
+                Assert.Greater(drone.transform.position.x, X, $"'{drone.name}' has flown on past the player.");
+                Assert.IsTrue(Humming(drone), $"'{drone.name}' is heard searching.");
+            }
+
+            // Out in the open, the lights find the player before the search is over: CONTAINED, and the search starts over.
+            yield return WaitRealUntil(() => search.Spotted > 0, search.SearchSeconds);
+            Assert.AreEqual(1, search.Spotted, $"Out in the open the player is spotted. Stage {search.Stage}, unseen {search.UnseenSeconds:F1}, at {player.transform.position}");
+            yield return WaitRealUntil(() => FacilityUI.Current.MessageText == "CONTAINED", 4f);
+            Assert.AreEqual("CONTAINED", FacilityUI.Current.MessageText, "Being found is a capture.");
+            yield return WaitRealUntil(() => !FacilityUI.Current.IsReturning, 8f);
+            yield return WaitReal(0.2f);
+            Assert.Less(X, cover.center.x, $"The player is back at the gallery's start. At {player.transform.position}");
+            Assert.AreEqual("Searching", search.Stage, "The drones search again.");
+
+            // Under the landing, the lights sweep but never find the player, and waiting them out sends them away for good.
+            TeleportToFeet(new Vector3(cover.center.x, floor, 0f));
+            Vector3 firstLook = search.Drones[0].SearchLight.transform.forward;
+            float largestTurn = 0f;
+            bool inLight = false;
+            float started = Time.realtimeSinceStartup;
+            while (!search.IsDone && Time.realtimeSinceStartup - started < search.SearchSeconds + 10f)
+            {
+                if (search.Stage == "Searching")
+                {
+                    inLight |= search.PlayerInLight;
+                    largestTurn = Mathf.Max(largestTurn, Vector3.Angle(firstLook, search.Drones[0].SearchLight.transform.forward));
+                }
+
+                yield return null;
+            }
+
+            Assert.IsFalse(inLight, "Under the landing no light finds the player.");
+            Assert.Greater(largestTurn, 20f, "The lights sweep the floor.");
+            Assert.IsTrue(search.IsDone, $"Unseen long enough, the drones give up. Stage {search.Stage}, unseen {search.UnseenSeconds:F1}");
+            Assert.AreEqual(1, search.Spotted, "Not seen again while waiting.");
+            foreach (SecurityDrone drone in search.Drones)
+            {
+                Assert.AreEqual(SecurityDrone.DroneState.Gone, drone.State, $"'{drone.name}' is gone.");
+                Assert.IsFalse(Humming(drone), $"'{drone.name}' is silent.");
+                Assert.Greater(drone.transform.position.z, 6f, $"'{drone.name}' left through the gallery, behind the wall.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Level05_TheFragment_TrappedAtTheSealedDoor_TheCameraHoldsOnIt_DronesPassBehind_ThenTheCatchEndsTheLevel()
+        {
+            yield return Load(Level05);
+            ContainmentBreachSequence breach = Breach();
+            ChaseTarget fragment = Object.FindAnyObjectByType<ChaseTarget>();
             LevelExit exit = Object.FindAnyObjectByType<LevelExit>(FindObjectsInactive.Include);
             Assert.AreEqual(Level06, exit.NextScene);
-            Teleport(exit.transform.position - Vector3.up * 0.5f);
+            Assert.IsFalse(exit.gameObject.activeInHierarchy, "The way out only opens with the catch.");
+
+            // The last room from its start: the fragment runs ahead to the sealed door and is trapped there.
+            PlaytestSession session = Object.FindAnyObjectByType<PlaytestSession>(FindObjectsInactive.Include);
+            RoomReset lastRoom = session.Sections[session.Sections.Count - 1];
+            ShowAllRooms();
+            lastRoom.ResetRoom();
+            yield return WaitReal(0.3f);
+            Assert.IsTrue(lastRoom.Area.Contains(fragment.transform.position), $"The fragment is back in the last room. At {fragment.transform.position}");
+            float floor = FloorBelow(lastRoom.Area.max.x - 10f, 30f);
+            TeleportToFeet(new Vector3(244.5f, floor, 0f));
+            yield return WaitReal(3f);
+            Assert.Greater(fragment.transform.position.x, 255f, $"It runs on toward the sealed door. At {fragment.transform.position}");
+            Assert.IsFalse(breach.Held, "No hold from far off.");
+
+            // Past the slide hood, close to it: it is trapped at the door, control is taken and the camera holds on it.
+            TeleportToFeet(new Vector3(254.1f, floor, 0f));
+            yield return WaitRealUntil(() => fragment.IsTrapped, 4f);
+            Assert.IsTrue(fragment.IsTrapped, $"It reaches the sealed door and can go no further. At {fragment.transform.position}");
+            yield return WaitRealUntil(() => breach.Held, 2f);
+            Assert.IsTrue(breach.Held, "Coming close to the trapped fragment starts the hold.");
+            yield return null;
+            Assert.IsTrue(FacilityUI.Current.IsCutscene, "Letterbox.");
+            Assert.IsTrue(player.ControlLocked, "Control is taken.");
+            float heldX = X;
+            Press(keyboard.dKey);
+            float closestPass = float.PositiveInfinity;
+            bool passedBehind = false;
+            bool fragmentFramed = false;
+            float started = Time.realtimeSinceStartup;
+            while (FacilityUI.Current.IsCutscene && Time.realtimeSinceStartup - started < breach.HoldSeconds + 2f)
+            {
+                foreach (SecurityDrone drone in breach.GalleryDrones)
+                {
+                    float along = Mathf.Abs(drone.transform.position.x - fragment.transform.position.x);
+                    closestPass = Mathf.Min(closestPass, along);
+                    passedBehind |= along < 3f && drone.transform.position.z > fragment.transform.position.z + 2f && Humming(drone);
+                }
+
+                if (ActiveCamera() == breach.HoldCamera.Name && Time.realtimeSinceStartup - started > 1.5f)
+                {
+                    Vector3 v = Camera.main.WorldToViewportPoint(fragment.transform.position);
+                    fragmentFramed |= v.z > 0f && v.x > 0.2f && v.x < 0.8f && v.y > 0.15f && v.y < 0.85f;
+                }
+
+                Assert.AreEqual(heldX, X, 0.2f, "The player stays put during the hold.");
+                yield return null;
+            }
+
+            float heldFor = Time.realtimeSinceStartup - started;
+            Assert.IsFalse(FacilityUI.Current.IsCutscene, "The hold ends.");
+            Assert.AreEqual(breach.HoldSeconds, heldFor, 0.6f, "It lasts its few seconds.");
+            Assert.IsTrue(fragmentFramed, "The close camera holds the fragment in frame.");
+            Assert.IsTrue(passedBehind, $"The drones' lights pass behind the fragment. Closest {closestPass:F1}");
+            Assert.IsFalse(player.ControlLocked, "Control comes back.");
+
+            // The catch ends the level after its pause.
+            yield return WaitRealUntil(() => breach.Caught, 4f);
+            Release(keyboard.dKey);
+            Assert.IsTrue(breach.Caught, $"Walking on, the player catches it. At {player.transform.position}, fragment {fragment.transform.position}");
+            Assert.IsTrue(exit.gameObject.activeInHierarchy, "The catch opens the way out.");
             yield return WaitRealUntil(() => exit.Used, 4f);
             Assert.IsTrue(exit.Used, "The exit fires after its pause.");
+            Assert.AreEqual("WHO WAS I?", exit.LoadingMessage);
             yield return WaitRealUntil(() => FacilityUI.Current.LoadingVisible, 1f);
+            Assert.IsTrue(FacilityUI.Current.LoadingVisible, "The loading screen comes up.");
+            if (!Application.CanStreamedLevelBeLoaded(Level06))
+            {
+                // A build profile without the Central Core: the way out leads back to the main menu instead.
+                Debug.Log($"{Level06} is not in the active build profile, so the exit falls back to the main menu.");
+                yield break;
+            }
+
             Assert.AreEqual("WHO WAS I?", FacilityUI.Current.LoadingMessage);
             yield return WaitRealUntil(() => SceneManager.GetActiveScene().name == Level06, 15f);
             yield return WaitRealUntil(() => FacilityUI.Current != null && !FacilityUI.Current.LoadingVisible, 6f);
@@ -1515,41 +1758,91 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest, Timeout(90000)]
-        public IEnumerator ObservationSection_ObservingTheChamber_ThePromptAndCamera_TheFigureStandsStillThenFadesSlowly_AndStaysGone()
+        public IEnumerator ObservationSection_TheFigureFadesAsThePlayerArrives_AndStaysGone()
         {
             yield return Load(Level03);
-            ObservationPoint point = FindNamed("Observation Point 2 (Silhouette Chamber)").GetComponent<ObservationPoint>();
             ObservedFigure figure = Object.FindAnyObjectByType<ObservedFigure>(FindObjectsInactive.Include);
+            float still = figure.StillSeconds, fade = figure.FadeSeconds;
+            Assert.Greater(fade, 1f, "The fade is slow, never one step.");
+            TeleportToFeet(new Vector3(figure.transform.position.x - 14f, 0f, 0f));
+            yield return WaitReal(1f);
+            Assert.AreEqual(1f, figure.Presence, 0.001f, "Before the player arrives the figure is simply there.");
+            TeleportToFeet(new Vector3(figure.transform.position.x - 2f, 0f, 0f));
+            float arrivedAt = Time.realtimeSinceStartup;
+            yield return WaitReal(still * 0.6f);
+            Assert.AreEqual(1f, figure.Presence, 0.001f, "At first it just stands there.");
+            yield return WaitRealUntil(() => Time.realtimeSinceStartup - arrivedAt > still + fade * 0.5f, 10f);
+            Assert.That(figure.Presence, Is.InRange(0.05f, 0.95f), $"After {still:0.0} s it is fading, not gone at once.");
+
+            // Walking on does not stop it: it fades out completely, and stays gone.
+            TeleportToFeet(new Vector3(figure.transform.position.x + 12f, 0f, 0f));
+            yield return WaitRealUntil(() => figure.Gone, fade + 2f);
+            Assert.IsTrue(figure.Gone, "Gone after the slow fade.");
+            TeleportToFeet(new Vector3(figure.transform.position.x, 0f, 0f));
+            yield return WaitReal(0.5f);
+            Assert.IsTrue(figure.Gone, "Coming back shows an empty chamber.");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Cutscenes_BringInTheLetterbox_AndTakeItAwayAfter()
+        {
+            GameProgress.Clear();
+            yield return SceneManager.LoadSceneAsync(Level03, LoadSceneMode.Single);
+            yield return null;
+            Gather();
+            WalkIn walk = Object.FindAnyObjectByType<WalkIn>(FindObjectsInactive.Include);
+            yield return WaitRealUntil(() => walk.Stage == "Walking In", 5f);
+            yield return WaitReal(0.6f);
+            Assert.IsTrue(FacilityUI.Current.IsCutscene, "The walk in is a cutscene.");
+            Assert.Greater(FacilityUI.Current.Letterbox, 0.95f, "The letterbox is in during it.");
+            yield return WaitRealUntil(() => walk.Finished, 20f);
+            yield return WaitReal(0.7f);
+            Assert.IsFalse(FacilityUI.Current.IsCutscene);
+            Assert.Less(FacilityUI.Current.Letterbox, 0.01f, "And out again once control is back.");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator ObservationSection_TheCameraStepsBackNearASecurityCamera_AndAtTheCameraPanel()
+        {
+            yield return Load(Level03);
+            CameraWallRunFraming framing = FindNamed("CM Follow Camera").GetComponent<CameraWallRunFraming>();
+            ControlPanel watcher = Panel("Watcher Switch (camera power)");
+            SecurityCamera cam = GateCamera();
+            TeleportToFeet(new Vector3(cam.transform.position.x + 30f, 3f, 0f));
+            yield return WaitReal(1.5f);
+            float away = framing.ZoneDistance;
+            TeleportToFeet(new Vector3(cam.transform.position.x - 3f, 3f, 0f));
+            yield return WaitReal(1.5f);
+            Assert.GreaterOrEqual(framing.ZoneDistance, 4f - 0.01f, "Near a security camera the view steps back a little.");
+            TeleportToFeet(new Vector3(watcher.transform.position.x - 0.8f, 3f, 0f));
+            yield return WaitReal(1.5f);
+            Assert.GreaterOrEqual(framing.ZoneDistance, 4f - 0.01f, "At the panel that works the camera too.");
+            Assert.Less(away, 4f, $"Away from them the usual framing ({away:0.0}).");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator ObservationSection_OnlyTheWritingCanBeObserved_ThePromptAndCamera()
+        {
+            yield return Load(Level03);
+            ObservationPoint[] points = Object.FindObjectsByType<ObservationPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Assert.AreEqual(1, points.Length, "One observation point is left in the section.");
+            ObservationPoint point = points[0];
+            Assert.AreEqual("Observation Point 3 (Recently Used Rooms)", point.name, "The one that looks at MEMORY and DRONES.");
             Teleport(point.transform.position + new Vector3(0f, 1f, 0f));
             yield return WaitRealUntil(() => point.PromptText.Contains("OBSERVE"), 3f);
             Assert.AreEqual("[E]  OBSERVE", point.PromptText, "The prompt in range.");
-            // The figure's own timing (set on the component in the scene): it stands still, then fades over a while.
-            float still = figure.StillSeconds, fade = figure.FadeSeconds;
-            Assert.Greater(fade, 1f, "The fade is slow, never one step.");
             yield return Tap(keyboard.eKey);
             yield return WaitRealUntil(() => point.IsObserving, 2f);
-            Assert.IsTrue(point.IsObserving, "E observes.");
-            float startedAt = Time.realtimeSinceStartup;
-            yield return WaitReal(still * 0.6f);
-            Assert.AreEqual(1f, figure.Presence, 0.001f, "At first the figure just stands there.");
-            yield return WaitRealUntil(() => Time.realtimeSinceStartup - startedAt > still + fade * 0.5f, 10f);
-            Assert.AreEqual("CM Observation Camera", ActiveCamera(), "The view is on the chamber.");
+            yield return WaitReal(2.5f);
+            Assert.AreEqual("CM Observation Camera", ActiveCamera(), "The view is on the writing.");
             Assert.AreEqual("[E]  RETURN", Object.FindAnyObjectByType<ObservationCameraController>().ExitPromptText, "While observing, the prompt is the way back, with the real key.");
             Assert.AreEqual(string.Empty, point.PromptText, "The observe prompt is gone while observing.");
-            Assert.That(figure.Presence, Is.InRange(0.05f, 0.95f), $"After {still:0.0} s it is fading, not gone at once.");
-            yield return WaitRealUntil(() => figure.Gone, fade + 2f);
-            Assert.IsTrue(figure.Gone, "Gone after the slow fade.");
             yield return Tap(keyboard.eKey);
             yield return WaitRealUntil(() => !point.IsObserving && player.enabled && !player.ControlLocked, 4f);
-            Assert.IsFalse(point.IsObserving, "E again returns.");
             yield return WaitRealUntil(() => ActiveCamera() == "CM Follow Camera", 3f);
             Assert.AreEqual("CM Follow Camera", ActiveCamera(), "Back to the gameplay camera.");
             yield return WaitRealUntil(() => point.PromptText.Contains("OBSERVE"), 3f);
             Assert.AreEqual("[E]  OBSERVE", point.PromptText, "The observe prompt is back.");
-            yield return Tap(keyboard.eKey);
-            yield return WaitReal(2.5f);
-            Assert.IsTrue(figure.Gone, "A second look shows an empty chamber.");
-            yield return Tap(keyboard.eKey);
         }
 
         [UnityTest, Timeout(120000)]
@@ -1559,33 +1852,48 @@ namespace TheSpaceBetween.Tests
             ObservationSectionSequence seq = Object.FindAnyObjectByType<ObservationSectionSequence>(FindObjectsInactive.Include);
             AccessDoor gate = FindNamed("Security Gate").GetComponent<AccessDoor>();
             ControlPanel first = Panel("Access Panel 1");
-            ControlPanel second = Panel("Access Panel 2");
+            ControlPanel second = first;
             ControlPanel watcher = Panel("Watcher Switch (camera power)");
             SecurityCamera cam = GateCamera();
             Assert.AreEqual(AccessDoor.DoorState.Closed, gate.State, "The gate is sealed.");
             Assert.IsTrue(cam.IsActive, "The camera over the gate watches from the start.");
 
-            // Walking up to the panels with the camera on: seen, once the camera has had the player in view long enough.
-            TeleportToFeet(new Vector3(second.transform.position.x - 0.8f, 3f, 0f));
+            // Walking under the camera while it is on (it watches the way from the switch to the gate since 2 Dec): seen,
+            // once the camera has had the player in view long enough.
+            TeleportToFeet(new Vector3(cam.transform.position.x, 3f, 0f));
             yield return WaitReal(1f);
             Assert.IsFalse(seq.Breached, $"A moment in view is not yet a breach. Detection {cam.Detection:0.00}");
             Assert.Greater(cam.Detection, 0.2f, "But the camera's alarm is building.");
             yield return WaitRealUntil(() => seq.Breached, 4f);
-            Assert.IsTrue(seq.Breached, $"The camera sees the player at the panels. Stage {seq.Stage}");
+            Assert.IsTrue(seq.Breached, $"The camera sees the player. Stage {seq.Stage}");
             SecurityDrone[] launched = Object.FindObjectsByType<SecurityDrone>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            yield return WaitRealUntil(() => FacilityUI.Current.MessageText != null, 1f);
+            Assert.AreEqual("SECURITY BREACH.", FacilityUI.Current.MessageText);
+
+            // Control is taken at once, in letterbox, and the protagonist walks on a few steps before the drones come.
+            yield return WaitRealUntil(() => FacilityUI.Current.IsCutscene, 2f);
+            Assert.IsTrue(FacilityUI.Current.IsCutscene && !player.enabled, $"The breach takes control. Stage {seq.Stage}");
+            yield return WaitRealUntil(() => seq.Stage == "Walking On", 2f);
+            Assert.AreEqual("Walking On", seq.Stage, "The protagonist keeps walking.");
+            float walkFrom = X;
+            foreach (SecurityDrone drone in launched)
+            {
+                Assert.IsFalse(drone.transform.Find("Drone Hum (slot)").GetComponent<AudioSource>().isPlaying, $"'{drone.name}' has not launched yet.");
+            }
+
+            yield return WaitRealUntil(() => seq.Stage == "Interception", 3f);
+            Assert.AreEqual("Interception", seq.Stage, "Then the drones launch.");
+            Assert.Greater(Mathf.Abs(X - walkFrom), 0.8f, $"A short walk first. From {walkFrom:0.0} to {X:0.0}");
             yield return null;
             foreach (SecurityDrone drone in launched)
             {
                 Assert.IsTrue(drone.transform.Find("Drone Hum (slot)").GetComponent<AudioSource>().isPlaying, $"'{drone.name}' hums as it launches.");
             }
 
-            yield return WaitRealUntil(() => FacilityUI.Current.MessageText != null, 1f);
-            Assert.AreEqual("SECURITY BREACH.", FacilityUI.Current.MessageText);
-            Assert.IsTrue(!FacilityUI.Current.IsCutscene && player.enabled, "For a moment the player still has control while the alarm sounds.");
-            yield return WaitRealUntil(() => FacilityUI.Current.IsCutscene, 3f);
-            Assert.IsTrue(FacilityUI.Current.IsCutscene && !player.enabled, "Then the interception takes control.");
             yield return WaitReal(1.5f);
             Assert.AreEqual("CM Interception (wide)", ActiveCamera(), "A wide view shows both sides.");
+            yield return WaitRealUntil(() => FacilityUI.Current.MessageText == "CONTAINED", 6f);
+            Assert.AreEqual("CONTAINED", FacilityUI.Current.MessageText, "The capture.");
             float behind = float.MaxValue, ahead = float.MaxValue;
             foreach (SecurityDrone drone in Object.FindObjectsByType<SecurityDrone>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
@@ -1593,10 +1901,8 @@ namespace TheSpaceBetween.Tests
                 if (dx < 0f) behind = Mathf.Min(behind, -dx); else ahead = Mathf.Min(ahead, dx);
             }
 
-            Assert.Less(behind, 6f, "Drones close in from behind.");
+            Assert.Less(behind, 6f, "Drones closed in from behind.");
             Assert.Less(ahead, 6f, "And from ahead: surrounded.");
-            yield return WaitRealUntil(() => FacilityUI.Current.MessageText == "CONTAINED", 5f);
-            Assert.AreEqual("CONTAINED", FacilityUI.Current.MessageText, "The capture.");
             yield return WaitRealUntil(() => !FacilityUI.Current.IsReturning, 8f);
             yield return WaitReal(0.5f);
             Assert.IsFalse(first.IsOn || second.IsOn || watcher.IsOn, "The retry: panels and switch are off again.");
@@ -1610,7 +1916,8 @@ namespace TheSpaceBetween.Tests
             }
 
             Assert.IsTrue(player.enabled && !GameplayHold.Active, "Control is back.");
-            Assert.Less(X, watcher.transform.position.x, "Back at the start of the gate room, before the switch.");
+            Assert.Less(X, cam.transform.position.x - 4f, $"Back at the start of the gate room, out of the camera's view, beside the switch. At {X:0.0}, switch at {watcher.transform.position.x:0.0}");
+            Assert.Less(Mathf.Abs(X - watcher.transform.position.x), 2f, "The switch is right there.");
             Assert.AreEqual(1f, Time.timeScale);
         }
 
@@ -1623,8 +1930,8 @@ namespace TheSpaceBetween.Tests
             SecurityCamera cam = GateCamera();
             Assert.AreEqual(2f, cam.DetectionSeconds, 0.01f, "The level gives its cameras a build-up.");
 
-            // Into the camera's view at the panels, and out again before the build-up is complete.
-            TeleportToFeet(new Vector3(Panel("Access Panel 2").transform.position.x - 0.8f, 3f, 0f));
+            // Into the camera's view, under it, and out again before the build-up is complete.
+            TeleportToFeet(new Vector3(cam.transform.position.x, 3f, 0f));
             yield return WaitReal(1f);
             Assert.IsTrue(cam.IsSeeing, "In view.");
             float built = cam.Detection;
@@ -1657,7 +1964,8 @@ namespace TheSpaceBetween.Tests
             Assert.IsTrue(watcher.IsOn, "E works the switch.");
             Assert.AreEqual("Button_Press", watcher.LastPressClip != null ? watcher.LastPressClip.name : "none", "The switch is heard.");
             Assert.IsFalse(cam.IsActive, "The switch turns the camera off.");
-            foreach (ControlPanel panel in new[] { Panel("Access Panel 2"), Panel("Access Panel 1") })
+            Assert.AreEqual(1, seq.PanelCount, "One access panel works the gate.");
+            foreach (ControlPanel panel in new[] { Panel("Access Panel 1") })
             {
                 TeleportToFeet(new Vector3(panel.transform.position.x - 0.8f, 3f, 0f));
                 yield return WaitReal(0.4f);
@@ -1803,6 +2111,135 @@ namespace TheSpaceBetween.Tests
                 Assert.IsTrue(wall, $"'{name}' has a wall right behind it.");
                 Assert.AreEqual(0.5f, hit.distance, 0.06f, $"'{name}' lies on the wall's face ({hit.collider.name} at {hit.distance:F2}).");
             }
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator SectorPursuit_TheDronesNeverStopChasing_AfterARestart_AndUpTheClimb_UntilTheEndpoint()
+        {
+            GameProgress.Clear();
+            yield return Load(Level01);
+            yield return WaitForTheGate();
+            SecurityDrone[] drones = Drones();
+            DroneRoute route = Object.FindAnyObjectByType<DroneRoute>();
+            yield return WaitRealUntil(() => System.Array.TrueForAll(drones, d => d.State == SecurityDrone.DroneState.Searching || d.State == SecurityDrone.DroneState.Pursuing), 10f);
+
+            // The protagonist is moved along the drones' route at the run (and climb) speed, as a running player would go.
+            player.enabled = false;
+            player.GetComponent<CharacterController>().enabled = false;
+            float along = route.DistanceOf(player.transform.position + Vector3.up, 0f, 1000f);
+            float t = 0f, restartedAt = -1f, pursuingAgainAt = -1f;
+            int climbFrames = 0, climbFramesSeen = 0;
+            ScriptedRun end = Object.FindAnyObjectByType<ScriptedRun>(FindObjectsInactive.Include);
+            while (!end.Started && t < 60f)
+            {
+                float dt = Time.deltaTime;
+                t += dt;
+                bool climbing = Mathf.Abs(route.DirectionAt(along).y) > 0.7f;
+                along = Mathf.Min(along + (climbing ? 8f : 7.6f) * dt, route.Length - 1f);
+                player.transform.position = route.PointAt(along) - Vector3.up * 1.5f;
+
+                // A restart (CONTAINED or a fall) puts them behind, searching again, while the player runs on.
+                if (restartedAt < 0f && t > 5f)
+                {
+                    restartedAt = t;
+                    foreach (SecurityDrone drone in drones)
+                    {
+                        drone.PlaceBehindPlayer(12f, true);
+                    }
+                }
+
+                if (restartedAt > 0f && pursuingAgainAt < 0f && System.Array.TrueForAll(drones, d => d.State == SecurityDrone.DroneState.Pursuing))
+                {
+                    pursuingAgainAt = t;
+                }
+
+                if (climbing && player.transform.position.y > 20f)
+                {
+                    climbFrames++;
+                    climbFramesSeen += System.Array.Exists(drones, d => d.IsVisible()) ? 1 : 0;
+                }
+
+                foreach (SecurityDrone drone in drones)
+                {
+                    Assert.AreNotEqual(SecurityDrone.DroneState.Holding, drone.State, $"'{drone.name}' never stops before the endpoint (at {along:F0} along the route).");
+                }
+
+                yield return null;
+            }
+
+            Assert.Greater(pursuingAgainAt, 0f, "After the restart the drones take up the chase again, though the player ran out of their sight.");
+            Assert.Less(pursuingAgainAt - restartedAt, 3.5f, "Within the search moment.");
+            Assert.Greater(climbFrames, 30, "The climb was followed.");
+            Assert.Greater(climbFramesSeen / (float)climbFrames, 0.5f, $"Up the climb the drones are seen below for most of it ({climbFramesSeen} of {climbFrames} frames).");
+            Assert.IsTrue(end.Started, "The endpoint is reached.");
+        }
+
+        [UnityTest, Timeout(60000)]
+        public IEnumerator MainMenu_TwoDronesPatrolTheHall_SilentlyAndSearching()
+        {
+            yield return SceneManager.LoadSceneAsync("MainMenu", LoadSceneMode.Single);
+            yield return WaitReal(0.5f);
+            SecurityDrone[] drones = Object.FindObjectsByType<SecurityDrone>(FindObjectsSortMode.InstanceID);
+            Assert.AreEqual(2, drones.Length, "Two drones in the menu hall.");
+            var from = new Vector3[drones.Length];
+            for (int i = 0; i < drones.Length; i++)
+            {
+                from[i] = drones[i].transform.position;
+            }
+
+            yield return WaitReal(5f);
+            for (int i = 0; i < drones.Length; i++)
+            {
+                Assert.Greater(Vector3.Distance(from[i], drones[i].transform.position), 1f, $"'{drones[i].name}' patrols, it does not just hover.");
+                Assert.IsTrue(drones[i].GetComponentInChildren<Light>().enabled, "Its search light is on.");
+                Assert.IsFalse(drones[i].transform.Find("Drone Hum (slot)").GetComponent<AudioSource>().isPlaying, "No hum in the menu.");
+            }
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator FirstLevels_EveryPitHasPlaceholderSpikes_AndTheCameraLooksAhead()
+        {
+            foreach (string level in new[] { Level00, Level01, Level03 })
+            {
+                yield return SceneManager.LoadSceneAsync(level, LoadSceneMode.Single);
+                yield return null;
+                foreach (TraversalHazard pit in Object.FindObjectsByType<TraversalHazard>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    Transform room = pit.transform.parent.parent;
+                    string spikeName = "Pit Spikes (placeholder) " + pit.name.Replace(" Pit Hazard", "");
+                    Transform found = room.Find("Elements/" + spikeName);
+                    if (found == null)
+                    {
+                        found = room.Find(spikeName);
+                    }
+
+                    Assert.NotNull(found, $"{level}: '{room.name}/{pit.name}' has spikes.");
+                    GameObject spikes = found.gameObject;
+                    Bounds hazard = pit.GetComponent<Collider>().bounds;
+                    Assert.AreEqual(hazard.center.x, spikes.transform.position.x, 0.2f, $"{level}: under the pit.");
+                    Assert.Less(spikes.transform.position.y, hazard.max.y, $"{level}: at the bottom of the pit.");
+                    Assert.AreEqual(0, spikes.GetComponentsInChildren<Collider>(true).Length, $"{level}: the spikes only show the danger; the pit itself fails the player.");
+                }
+
+                Unity.Cinemachine.CinemachinePositionComposer follow = FindNamed("CM Follow Camera").GetComponent<Unity.Cinemachine.CinemachinePositionComposer>();
+                Assert.IsTrue(follow.Lookahead.Enabled && follow.Lookahead.IgnoreY, $"{level}: the camera leads sideways only.");
+                Assert.AreEqual(0.35f, follow.Lookahead.Time, 0.001f, $"{level}: by a third of a second of movement.");
+            }
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Protagonist_AShortDrop_LandsAtOnce_NotHeldInTheFallPose()
+        {
+            yield return Load(Level03);
+            Animator body = player.GetComponentInChildren<Animator>();
+            TeleportToFeet(new Vector3(6f, 1.2f, 0f));
+            yield return WaitRealUntil(() => !player.IsGrounded, 1f);
+            yield return WaitRealUntil(() => player.IsGrounded, 2f);
+            Assert.IsTrue(player.IsGrounded);
+            yield return WaitReal(0.12f);
+            bool falling = body.GetCurrentAnimatorStateInfo(0).IsName("Fall") && !body.IsInTransition(0)
+                           || body.IsInTransition(0) && body.GetNextAnimatorStateInfo(0).IsName("Fall");
+            Assert.IsFalse(falling, "On the ground the fall pose gives way at once.");
         }
 
         [UnityTest, Timeout(90000)]
@@ -2240,25 +2677,213 @@ namespace TheSpaceBetween.Tests
             Assert.IsTrue(player.IsGrounded && Mathf.Abs(Feet.y) < 0.2f, $"On the floor. Feet {Feet}");
         }
 
-        [UnityTest]
-        public IEnumerator Level04_LookingIntoTheLitCell_IsRememberedForTheExterior()
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level04_WalkingPastTheLitCell_IsRememberedForTheExterior()
         {
             NarrativeFlags.ClearAll();
             yield return Load(Level04);
             yield return WaitForTheLanding();
-            ObservedFlag flag = Object.FindAnyObjectByType<ObservedFlag>(FindObjectsInactive.Include);
-            ObservationPoint point = flag.GetComponent<ObservationPoint>();
+            ObservedFlag flag = FindNamed("Lit Cell (remembered)").GetComponent<ObservedFlag>();
             Assert.AreEqual(NarrativeFlags.SawOccupiedCell, flag.Flag);
-            Assert.IsFalse(NarrativeFlags.Get(NarrativeFlags.SawOccupiedCell), "Nothing is remembered before looking.");
-            yield return WalkTo(point.transform.position.x + 0.3f);
+            Assert.IsFalse(NarrativeFlags.Get(NarrativeFlags.SawOccupiedCell), "Nothing is remembered before passing.");
+            TeleportToFeet(new Vector3(flag.transform.position.x - 8f, 0f, 0f));
+            yield return WaitReal(0.5f);
+            Assert.IsFalse(NarrativeFlags.Get(NarrativeFlags.SawOccupiedCell), "Still nothing, a few metres short of it.");
+            yield return WalkTo(flag.transform.position.x + 1f);
+            yield return WaitReal(0.2f);
+            Assert.IsTrue(NarrativeFlags.Get(NarrativeFlags.SawOccupiedCell), "Walking past the lit cell is remembered.");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level04_TheLanding_WalksOn_GlancingAtTheStillWreck_WithItsFlickeringAmberLight()
+        {
+            yield return Load(Level04);
+            HoleLanding landing = Object.FindAnyObjectByType<HoleLanding>(FindObjectsInactive.Include);
+            GameObject wreck = FindNamed("Wrecked Drone (sparking)");
+            LightFlicker amber = wreck.GetComponentInChildren<LightFlicker>();
+            Assert.NotNull(amber, "A small amber light on the wreck.");
+            Assert.IsNull(wreck.GetComponentInChildren<Swappable>(true), "The wreck can never be swapped with.");
+            Assert.IsEmpty(wreck.GetComponentsInChildren<Collider>(true), "Nothing to target or bump into.");
+            float glance = 0f;
+            bool walked = false;
+            yield return WaitRealUntil(() =>
+            {
+                glance = Mathf.Max(glance, landing.GlanceWeight);
+                walked |= landing.Stage == "Walking On";
+                return landing.Finished;
+            }, 20f);
+            Assert.IsTrue(landing.Played && landing.Rolled, "The landing and the roll.");
+            Assert.IsTrue(walked, "Then a few steps on.");
+            Assert.Greater(glance, 0.9f, "With a glance at the wreck on the way.");
+            Assert.Greater(X, landing.LandAt.position.x + 1.5f, "Walking forward, past the landing spot.");
+            Assert.IsTrue(player.enabled && !player.ControlLocked && !FacilityUI.Current.IsCutscene, "Then control is back.");
+            int before = amber.Flickers;
+            yield return WaitReal(4f);
+            Assert.Greater(amber.Flickers, before, "The amber light flickers now and then.");
+        }
+
+        private static AccessDoor L04Door(string name) => FindNamed(name).GetComponent<AccessDoor>();
+
+        private static AccessDoor L04Exit() => FindNamed("Room 2 Holding Cell").transform.Find("Generated_Openings/Exit Door").GetComponent<AccessDoor>();
+
+        private static bool IsOpenOrOpening(AccessDoor door) => door.State == AccessDoor.DoorState.Open || door.State == AccessDoor.DoorState.Opening;
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level04_ThePuzzle_PadOpensTheShutter_TheCrateHoldsIt_TheExitNeedsTheCameraOffAndThePadHeld()
+        {
+            yield return Load(Level04);
+            yield return WaitForTheLanding();
+            ControlPanel pad = FindNamed("Pressure Pad (shutter and exit)").GetComponent<ControlPanel>();
+            Swappable crate = FindNamed("Swap Crate (behind glass)").GetComponent<Swappable>();
+            AccessDoor shutter = L04Door("Service Shutter");
+            AccessDoor exit = L04Exit();
+            ControlPanel panel = FindNamed("Camera Control Panel").GetComponent<ControlPanel>();
+            SecurityCamera cam = FindNamed("Security Camera (walkway)").GetComponent<SecurityCamera>();
+            Color grey = crate.GetComponentInChildren<Renderer>().sharedMaterial.GetColor("_BaseColor");
+            Assert.IsTrue(Mathf.Max(grey.r, grey.g, grey.b) - Mathf.Min(grey.r, grey.g, grey.b) < 0.08f, $"A neutral grey crate, never orange. {grey}");
+
+            // Into the room: the shutter and the exit are shut.
+            TeleportToFeet(new Vector3(pad.transform.position.x - 2f, 0f, 0f));
+            yield return WaitReal(1f);
+            Assert.IsFalse(IsOpenOrOpening(shutter) || IsOpenOrOpening(exit), "Both shut on arrival.");
+
+            // Standing on the pad opens the shutter; the exit stays shut while the camera is on (camera on, pad held).
+            TeleportToFeet(new Vector3(pad.transform.position.x, 0f, 0f));
+            yield return WaitRealUntil(() => shutter.State == AccessDoor.DoorState.Open, 5f);
+            Assert.AreEqual(AccessDoor.DoorState.Open, shutter.State, "Standing on the pad opens the service shutter.");
+            Assert.IsFalse(IsOpenOrOpening(exit), "Camera on, pad held: the exit stays locked.");
+
+            // Stepping off closes it again (camera on, pad empty).
+            TeleportToFeet(new Vector3(pad.transform.position.x - 2f, 0f, 0f));
+            yield return WaitRealUntil(() => shutter.State == AccessDoor.DoorState.Closed, 5f);
+            Assert.AreEqual(AccessDoor.DoorState.Closed, shutter.State, "Leaving the pad closes the shutter.");
+            Assert.IsFalse(IsOpenOrOpening(exit), "Camera on, pad empty: locked.");
+
+            // On the pad, the swap with the crate behind the glass: the player lands on the raised platform, the crate on the pad.
+            TeleportToFeet(new Vector3(pad.transform.position.x, 0f, 0f));
+            yield return WaitReal(1f);
+            Vector3 padAt = pad.transform.position;
+            Bounds platform = FindNamed("Raised Platform (behind the glass)").GetComponent<Renderer>().bounds;
+            yield return SwapAimedAt(crate);
+            Assert.AreEqual(SwapRejection.None, ability.LastResult, "The crate beyond the glass is in sight and in reach.");
+            yield return WaitReal(1f);
+            Assert.AreEqual(platform.max.y, Feet.y, 0.15f, $"The player stands on the raised platform. Feet {Feet}");
+            Assert.That(X, Is.InRange(platform.min.x, platform.max.x), "On top of it.");
+            Assert.IsTrue(player.IsGrounded, "Landed naturally.");
+            Assert.AreEqual(padAt.x, crate.Center.x, 0.6f, $"The crate took the player's place on the pad. Crate {crate.Center}");
+            Assert.Less(crate.Center.y, 1.2f, "On the floor, not floating.");
+            yield return WaitReal(1.5f);
+            Assert.IsTrue(pad.IsOn, "The crate holds the pad down.");
+            Assert.AreEqual(AccessDoor.DoorState.Open, shutter.State, "The shutter stays open.");
+            Assert.IsFalse(IsOpenOrOpening(exit), "Still locked while the camera is on.");
+
+            // From the platform the player can walk on, under the soffits and through the open shutter.
+            yield return WalkTo(shutter.transform.position.x + 1.5f);
+            Assert.Greater(X, shutter.transform.position.x + 1f, $"Walked from the platform through the shutter. At {player.transform.position}");
+
+            // The panel past the shutter switches the camera off (camera off, pad held): the exit opens.
+            TeleportToFeet(new Vector3(panel.transform.position.x - 0.8f, 0f, 0f));
+            yield return WaitReal(0.6f);
+            Assert.AreEqual("[E]  CAMERA OFF", panel.PromptText, "The panel offers to switch the camera off.");
             yield return Tap(keyboard.eKey);
-            yield return WaitRealUntil(() => point.IsObserving, 2f);
-            Assert.IsTrue(point.IsObserving, $"E looks into the lit cell. At {player.transform.position}");
             yield return WaitReal(0.3f);
-            Assert.IsTrue(NarrativeFlags.Get(NarrativeFlags.SawOccupiedCell), "Seeing the occupant is remembered.");
-            yield return Tap(keyboard.eKey);
-            yield return WaitRealUntil(() => !point.IsObserving, 2f);
-            Assert.IsFalse(point.IsObserving, "E returns.");
+            Assert.IsFalse(cam.IsActive, "E switches the camera off.");
+            Assert.NotNull(panel.LastPressClip, "The panel is heard.");
+            yield return WaitRealUntil(() => exit.State == AccessDoor.DoorState.Open, 6f);
+            Assert.AreEqual(AccessDoor.DoorState.Open, exit.State, "Camera off and pad held: the exit opens.");
+
+            // Taking the crate off the pad (camera off, pad empty) locks it again; putting it back opens it.
+            Rigidbody crateBody = crate.GetComponent<Rigidbody>();
+            crate.transform.position = padAt + new Vector3(-2.5f, 0.6f, 0f);
+            if (crateBody != null)
+            {
+                crateBody.position = crate.transform.position;
+            }
+
+            yield return WaitRealUntil(() => !IsOpenOrOpening(exit), 6f);
+            Assert.IsFalse(IsOpenOrOpening(exit), "Camera off, pad empty: the exit closes and locks.");
+            crate.transform.position = padAt + new Vector3(0f, 0.6f, 0f);
+            if (crateBody != null)
+            {
+                crateBody.position = crate.transform.position;
+            }
+
+            yield return WaitRealUntil(() => IsOpenOrOpening(exit), 6f);
+            Assert.IsTrue(IsOpenOrOpening(exit), "With the crate back on the pad it opens again.");
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level04_TheCamera_SweepsTheWalkway_TheSoffitsHide_BeingSeenShutsTheShutter_ATimedCrossingIsUnseen()
+        {
+            yield return Load(Level04);
+            yield return WaitForTheLanding();
+            SecurityCamera cam = FindNamed("Security Camera (walkway)").GetComponent<SecurityCamera>();
+            AccessDoor shutter = L04Door("Service Shutter");
+            Bounds soffit1 = FindNamed("Cover Soffit 1").GetComponent<Renderer>().bounds;
+            Bounds soffit2 = FindNamed("Cover Soffit 2").GetComponent<Renderer>().bounds;
+            float behind1 = soffit1.center.x, behind2 = soffit2.center.x, between = (soffit1.max.x + soffit2.min.x) * 0.5f;
+            TeleportToFeet(new Vector3(behind1, 0f, 0f));
+            yield return WaitReal(1f);
+
+            // Over a full sweep: under each soffit is never seen; the stretch between them is, part of the time.
+            int frames = 0, seenBehind = 0, seenBetween = 0;
+            float until = Time.realtimeSinceStartup + 2f * (2.5f + 1f) + 0.5f;
+            while (Time.realtimeSinceStartup < until)
+            {
+                frames++;
+                seenBehind += cam.CanSee(new Vector3(behind1, 1f, 0f)) || cam.CanSee(new Vector3(behind2, 1f, 0f)) ? 1 : 0;
+                seenBetween += cam.CanSee(new Vector3(between, 1f, 0f)) ? 1 : 0;
+                yield return null;
+            }
+
+            Assert.AreEqual(0, seenBehind, "Under the soffits the player is in cover.");
+            Assert.That(seenBetween / (float)frames, Is.InRange(0.15f, 0.85f), $"The open stretch is watched part of the time, so there is a moment to cross. Seen {seenBetween}/{frames}");
+            Assert.IsFalse(cam.IsAlarmed, "Waiting in cover is never seen.");
+
+            // Being seen: the lockdown shuts the service shutter, and it lifts once out of view.
+            TeleportToFeet(new Vector3(between, 0f, 0f));
+            yield return WaitRealUntil(() => cam.IsAlarmed, 8f);
+            Assert.IsTrue(cam.IsAlarmed, "Standing in the open, the camera sees the player.");
+            Assert.IsTrue(shutter.IsLockedDown, "Detection puts the shutter into lockdown.");
+            TeleportToFeet(new Vector3(behind1, 0f, 0f));
+            yield return WaitRealUntil(() => !shutter.IsLockedDown && !cam.IsAlarmed, 6f);
+            Assert.IsFalse(shutter.IsLockedDown, "Out of view, the lockdown lifts.");
+
+            // A crossing timed to the sweep: wait under the first soffit until the cone rests at one end, then run across.
+            yield return WaitRealUntil(() => Mathf.Abs(cam.SweepOffset) < 30f, 6f);
+            yield return WaitRealUntil(() => Mathf.Abs(cam.SweepOffset) > 44f, 6f);
+            yield return HoldRun();
+            yield return WaitRealUntil(() => X > behind2, 4f);
+            yield return ReleaseAll();
+            Assert.Greater(X, behind2, $"Across to the second soffit. At {player.transform.position}");
+            yield return WaitReal(1f);
+            Assert.IsFalse(cam.IsAlarmed, "Timed right, the crossing goes unseen.");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level04_TheEnding_TheFacilityBeyond_FiguresFadeAsThePlayerNears_TheSceneEndsAtTheDoorway()
+        {
+            yield return Load(Level04);
+            yield return WaitForTheLanding();
+            AccessDoor exit = L04Exit();
+            LevelExit levelExit = Object.FindAnyObjectByType<LevelExit>(FindObjectsInactive.Include);
+            Assert.AreEqual("L05_ContainmentBreach", levelExit.NextScene, "On to Level 5.");
+            Assert.That(levelExit.transform.position.x, Is.InRange(exit.transform.position.x, exit.transform.position.x + 4f), "The scene ends just through the doorway.");
+            ObservedFigure[] figures = FindNamed("Figures (the Observation Section)").GetComponentsInChildren<ObservedFigure>(true);
+            Assert.AreEqual(3, figures.Length, "Three figures in the facility beyond.");
+            TeleportToFeet(new Vector3(exit.transform.position.x - 3f, 0f, 0f));
+            yield return WaitReal(2f);
+            Assert.Greater(FindNamed("CM Follow Camera").GetComponent<CameraWallRunFraming>().ZoneDistance, 4f, "Near the exit the view widens onto the facility beyond.");
+            foreach (ObservedFigure figure in figures)
+            {
+                Assert.IsTrue(figure.gameObject.activeInHierarchy, $"'{figure.name}' is there to be seen.");
+            }
+
+            yield return WaitReal(6f);
+            foreach (ObservedFigure figure in figures)
+            {
+                Assert.Less(figure.Presence, 1f, $"'{figure.name}' fades as the player nears.");
+            }
         }
 
         //==================== LEVEL 6 =====================

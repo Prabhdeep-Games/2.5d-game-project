@@ -13,10 +13,11 @@ namespace TheSpaceBetween
     ///    Gate Delay seconds after the last one, the gate's lock runs and it opens, and the route continues.
     /// 3. If the camera keeps the player in view for Camera Detection Seconds while it is on (its cone warms from yellow to
     ///    red meanwhile, and cools down again out of view), the breach: the security light turns red, the signal slot plays,
-    ///    SECURITY BREACH. is shown and the drones launch. Once per attempt.
-    /// 4. The interception, short and authored: after Control Grace Seconds (with the protagonist on the ground) control is
-    ///    taken, a wide camera centres on the protagonist, one group of drones closes in from behind and one from ahead, the
-    ///    gate is shut in front, and after Capture Seconds the room fails with CONTAINED.
+    ///    SECURITY BREACH. is shown and the gate locks. Once per attempt.
+    /// 4. The interception, short and authored: control is taken (once the protagonist is on the ground) and they keep
+    ///    walking forward for Walk Before Drones seconds, a beat of tension; then the drones are deployed, a wide camera
+    ///    centres on the protagonist, one group closes in from behind and one from ahead, and after Capture Seconds the room
+    ///    fails with CONTAINED.
     /// 5. The room's reset puts everything back for the retry: panels and switch off, gate shut and locked, camera back on
     ///    with its alarm cleared, light off, drones back in their hatches.
     /// With Camera On From Start off it behaves as first built: the camera only switches on as the gate opens.
@@ -51,8 +52,11 @@ namespace TheSpaceBetween
         [Tooltip("Seconds any camera in this level has to keep the player in view before its alarm goes off, so walking into a cone for a moment is forgiven. Applied to every Security Camera in the scene at the start.")]
         [SerializeField, Min(0f)] private float cameraDetectionSeconds = 2f;
 
-        [Tooltip("Seconds the player keeps control after the breach, while the alarm sounds and the drones launch, before the drones take over.")]
-        [SerializeField, Min(0f)] private float controlGraceSeconds = 1f;
+        [Tooltip("Seconds the protagonist keeps walking forward once control is taken, before the drones are deployed.")]
+        [SerializeField, Min(0f)] private float walkBeforeDrones = 1.5f;
+
+        [Tooltip("Pace of that walk, in units per second. 1.58 is the Walking clip's own speed.")]
+        [SerializeField, Min(0.5f)] private float walkSpeed = 1.58f;
 
         [SerializeField, Min(0f)] private float gateDelay = 1.5f;
         [SerializeField, Min(0.5f)] private float approachSeconds = 2.2f;
@@ -78,6 +82,9 @@ namespace TheSpaceBetween
         public bool Breached => breached;
 
         public bool GateStarted => gateStarted;
+
+        /// <summary>How many access panels the gate needs.</summary>
+        public int PanelCount => panels.Count;
 
         private IEnumerable<Transform> AllDrones()
         {
@@ -198,8 +205,53 @@ namespace TheSpaceBetween
                 gate.Lock();
             }
 
-            // The drones launch at once and home in on the protagonist, who still has control for Control Grace Seconds
-            // (and until they are on the ground), so the alarm is felt before the interception takes over.
+            // Control is taken as soon as the protagonist is on the ground (a breach mid-jump lands first).
+            float waitFrom = Time.unscaledTime;
+            while (!player.IsGrounded && Time.unscaledTime - waitFrom < 1.5f)
+            {
+                yield return null;
+            }
+
+            TakeControl(ui);
+
+            // A beat of tension: the protagonist walks on, alone, before the drones come.
+            stage = "Walking On";
+            CharacterController body = player.GetComponent<CharacterController>();
+            Animator animator = player.GetComponentInChildren<Animator>();
+            float facing = Mathf.Sign(player.Facing.x == 0f ? 1f : player.Facing.x);
+            float walked = 0f;
+            while (walked < walkBeforeDrones)
+            {
+                float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                walked += dt;
+                float ease = Mathf.Clamp01((walkBeforeDrones - walked) / 0.35f);
+                if (body != null && body.enabled)
+                {
+                    body.Move(new Vector3(facing * walkSpeed * ease * dt, -2f * dt, 0f));
+                }
+
+                if (animator != null)
+                {
+                    animator.SetFloat("Speed", walkSpeed * ease);
+                }
+
+                yield return null;
+            }
+
+            if (animator != null)
+            {
+                animator.SetFloat("Speed", 0f);
+            }
+
+            // The drones are deployed and close in from both sides, seen from the wide camera.
+            stage = "Interception";
+            if (interceptionCamera != null)
+            {
+                interceptionCamera.transform.position = new Vector3(player.transform.position.x, player.transform.position.y + 3f, interceptionCamera.transform.position.z);
+                interceptionCamera.enabled = true;
+                interceptionCamera.Prioritize();
+            }
+
             var from = new List<Vector3>();
             var offsets = new List<Vector3>();
             int i = 0;
@@ -214,19 +266,10 @@ namespace TheSpaceBetween
                 i++;
             }
 
-            bool taken = false;
-            float takenAt = 0f;
             float t = 0f;
-            while (!taken || t - takenAt < captureSeconds)
+            while (t < captureSeconds)
             {
                 t += Time.unscaledDeltaTime;
-                if (!taken && t >= controlGraceSeconds && (player.IsGrounded || t >= controlGraceSeconds + 1.5f))
-                {
-                    taken = true;
-                    takenAt = t;
-                    TakeControl(ui);
-                }
-
                 float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / approachSeconds));
                 int j = 0;
                 foreach (Transform d in AllDrones())
@@ -256,11 +299,11 @@ namespace TheSpaceBetween
             }
         }
 
-        // The interception: no control, a wide view on the protagonist, the drones closing in from both sides. The body
-        // stands still in its idle (the animation would otherwise keep the last stride, running on the spot).
+        // The cutscene takes over: no control, and the body is moved by the sequence (the animation would otherwise keep the
+        // last stride, running on the spot).
         private void TakeControl(FacilityUI ui)
         {
-            stage = "Interception";
+            stage = "Control Taken";
             ui?.SetCutscene(true);
             player.enabled = false;
             PlayerAnimationDriver driver = player.GetComponentInChildren<PlayerAnimationDriver>();
@@ -277,12 +320,6 @@ namespace TheSpaceBetween
                 animator.CrossFadeInFixedTime("Locomotion", 0.25f);
             }
 
-            if (interceptionCamera != null)
-            {
-                interceptionCamera.transform.position = new Vector3(player.transform.position.x, player.transform.position.y + 3f, interceptionCamera.transform.position.z);
-                interceptionCamera.enabled = true;
-                interceptionCamera.Prioritize();
-            }
         }
 
         private void GiveControlBack()
@@ -298,7 +335,7 @@ namespace TheSpaceBetween
         // The retry: everything back as it was before the panels were used.
         private void ResetSection()
         {
-            if (stage == "Interception")
+            if (stage == "Control Taken" || stage == "Walking On" || stage == "Interception")
             {
                 FacilityUI.Current?.SetCutscene(false);
                 GiveControlBack();

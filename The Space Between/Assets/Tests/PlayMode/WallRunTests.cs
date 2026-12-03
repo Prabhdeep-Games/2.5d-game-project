@@ -326,7 +326,7 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest]
-        public IEnumerator LettingGoOfRunOnAWall_PushesClearOfIt_AndDoesNotGrabItAgain()
+        public IEnumerator LettingGoOfRunOnAWall_KeepsRunningAgainstIt_AndIsDraggedDown_UntilTheKeyIsReleased()
         {
             BuildVerticalWall();
             BuildPlayer();
@@ -340,23 +340,25 @@ namespace TheSpaceBetween.Tests
                 yield return null;
             }
 
-            // Keep holding toward the wall but let go of run.
-            float wallSideX = playerObject.transform.position.x;
+            // Keep holding toward the wall but let go of run: the player stays on it, running against it, dragged down.
             Release(keyboard.leftShiftKey);
-            yield return null;
-            Assert.IsFalse(controller.IsWallRunning, "Letting go of run should let go of the wall.");
-
-            float furthest = 0f;
-            float settle = Time.time + 0.5f;
-            while (Time.time < settle)
+            float topY = playerObject.transform.position.y;
+            float drag = Time.time + 0.8f;
+            while (Time.time < drag)
             {
                 yield return null;
-                furthest = Mathf.Max(furthest, wallSideX - playerObject.transform.position.x);
-                Assert.IsFalse(controller.IsWallRunning, "Without run held the wall should not be grabbed again.");
+                topY = Mathf.Max(topY, playerObject.transform.position.y);
+                Assert.IsTrue(controller.IsWallRunning, "Without run the player stays on the wall.");
             }
 
-            Assert.Greater(furthest, 0.35f, "The player should be pushed clear of the wall, even with the key held toward it.");
-            Assert.Less(furthest, 0.7f, "The push should be small.");
+            Assert.Less(controller.SurfaceSpeed, 0f, "And is dragged down it.");
+            Assert.Less(playerObject.transform.position.y, topY - 0.3f, "Going down the wall.");
+
+            // Letting go of the direction too leaves the wall.
+            Release(keyboard.dKey);
+            yield return null;
+            yield return null;
+            Assert.IsFalse(controller.IsWallRunning, "Releasing the direction lets go of the wall.");
         }
 
         [UnityTest]

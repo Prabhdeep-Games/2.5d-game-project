@@ -74,6 +74,14 @@ namespace TheSpaceBetween
         [Tooltip("Hazards play the 'position lost' return instead of resetting the room at once.")]
         [SerializeField] private bool positionLostOnHazard = true;
 
+        //==================== CUTSCENE =====================
+        [Header("Cutscene")]
+        [Tooltip("Height of each letterbox bar while a cutscene plays, as a fraction of the screen height. 0 turns the bars off.")]
+        [SerializeField, Range(0f, 0.25f)] private float letterboxHeight = 0.1f;
+
+        [Tooltip("Real seconds the letterbox bars take to slide in or out.")]
+        [SerializeField, Min(0.05f)] private float letterboxSeconds = 0.45f;
+
         //==================== POSITION LOST =====================
         [Header("Position Lost")]
         [Tooltip("The one line shown after a hazard.")]
@@ -155,6 +163,9 @@ namespace TheSpaceBetween
         private VisualElement root;
         private VisualElement screenLayer;
         private VisualElement fader;
+        private VisualElement letterboxTop;
+        private VisualElement letterboxBottom;
+        private float letterbox;
         private VisualElement messageLayer;
         private Label messageTitle;
         private Label messageSubtitle;
@@ -198,6 +209,9 @@ namespace TheSpaceBetween
 
         /// <summary>True while a level's own short sequence (the wake-up, a cutscene) holds the player.</summary>
         public bool IsCutscene => cutscene;
+
+        /// <summary>How far the cutscene letterbox bars are in: 0 out of sight, 1 fully in.</summary>
+        public float Letterbox => letterbox;
 
         /// <summary>True from a level's first frame until the loading screen starts to clear: the player is being put at the chosen room.</summary>
         public bool IsArriving => arriving;
@@ -351,6 +365,7 @@ namespace TheSpaceBetween
             input.Update();
             TickFades();
             TickLook();
+            TickLetterbox();
 
             if (pauseRequested && (swap == null || !swap.IsSwapping))
             {
@@ -951,6 +966,18 @@ namespace TheSpaceBetween
             root.AddToClassList("fui-root");
             root.pickingMode = PickingMode.Ignore;
 
+            // The cutscene letterbox: under everything else, so menus, titles and fades stay on top of it.
+            VisualElement bars = Layer("Letterbox");
+            letterboxTop = new VisualElement { pickingMode = PickingMode.Ignore };
+            letterboxTop.AddToClassList("fui-letterbox");
+            letterboxTop.AddToClassList("fui-letterbox-top");
+            letterboxBottom = new VisualElement { pickingMode = PickingMode.Ignore };
+            letterboxBottom.AddToClassList("fui-letterbox");
+            letterboxBottom.AddToClassList("fui-letterbox-bottom");
+            bars.Add(letterboxTop);
+            bars.Add(letterboxBottom);
+            ShowLetterbox();
+
             screenLayer = Layer("Screens");
             fader = Layer("Fader");
             fader.AddToClassList("fui-fader");
@@ -1056,6 +1083,31 @@ namespace TheSpaceBetween
             }
 
             fades.Add(new Fade { Element = element, Target = target, Speed = 1f / seconds });
+        }
+
+        // The bars slide in while a cutscene plays and out when it ends, eased, on real time.
+        private void TickLetterbox()
+        {
+            float target = cutscene ? 1f : 0f;
+            if (Mathf.Approximately(letterbox, target))
+            {
+                return;
+            }
+
+            letterbox = Mathf.MoveTowards(letterbox, target, Time.unscaledDeltaTime / letterboxSeconds);
+            ShowLetterbox();
+        }
+
+        private void ShowLetterbox()
+        {
+            if (letterboxTop == null)
+            {
+                return;
+            }
+
+            float height = Mathf.SmoothStep(0f, 1f, letterbox) * letterboxHeight * 100f;
+            letterboxTop.style.height = Length.Percent(height);
+            letterboxBottom.style.height = Length.Percent(height);
         }
 
         private void TickFades()

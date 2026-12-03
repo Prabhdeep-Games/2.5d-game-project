@@ -21,6 +21,12 @@ namespace TheSpaceBetween
     /// - Trailing: once the player is past Capture Until (climbing the shaft), it follows up the route without catching,
     ///   kept Trail Gap behind, so it is glimpsed below.
     /// - Holding and Exiting: the endpoint stops it, then sends it along the rest of the route at Exit Speed.
+    /// - Patrol (a scene without a player, such as the main menu): it floats along its route back and forth, easing in
+    ///   and out, drifting and leaning into its moves, and now and then stops to look at something that caught its eye
+    ///   (a Patrol Interest: the camera, the protagonist, the other drone), tilting its head and turning its light on it.
+    ///   It never hunts or catches anyone, and stays silent.
+    /// - Scripted: a scene such as the search in Containment Breach moves the drone and its light itself. The drone only
+    ///   hums; it neither moves along its route nor catches anyone until the scene hands it back or dismisses it.
     ///
     /// The Model child is only a placeholder: the final model and animation can replace its children without touching
     /// this script. The sound slot stays empty until the final sound is supplied.
@@ -37,7 +43,8 @@ namespace TheSpaceBetween
             Trailing,
             Holding,
             Exiting,
-            Gone
+            Gone,
+            Scripted
         }
 
         private const string CaughtTitle = "CONTAINED";
@@ -135,6 +142,31 @@ namespace TheSpaceBetween
         [Header("Debug")]
         [SerializeField] private bool logDrone;
 
+        [Header("Patrol")]
+        [Tooltip("For a scene without a player, such as the main menu: fly the route back and forth, searching, from the start.")]
+        [SerializeField] private bool patrol;
+
+        [Tooltip("Seconds the patrol waits at each end of the route, looking around.")]
+        [SerializeField, Min(0f)] private float patrolPause = 2f;
+
+        [Tooltip("How far the patrol drifts off its route as it floats, in world units.")]
+        [SerializeField, Min(0f)] private float patrolFloat = 0.45f;
+
+        [Tooltip("How far the patrol leans into its moves (and back as it stops), in degrees.")]
+        [SerializeField, Min(0f)] private float patrolLean = 14f;
+
+        [Tooltip("Seconds between the patrol's curious stops (a random time in this range).")]
+        [SerializeField] private Vector2 curiousEvery = new Vector2(4f, 9f);
+
+        [Tooltip("Seconds a curious stop lasts (a random time in this range).")]
+        [SerializeField] private Vector2 curiousSeconds = new Vector2(1.8f, 3.4f);
+
+        [Tooltip("How far the patrol leans in toward what it is looking at, in world units.")]
+        [SerializeField, Min(0f)] private float curiousLeanIn = 0.9f;
+
+        [Tooltip("What the patrol stops to look at. Empty means the main camera.")]
+        [SerializeField] private Transform[] patrolInterests = new Transform[0];
+
         [Header("Reveal")]
         [Tooltip("How far along the route the drone comes while revealing (down out of the hatch).")]
         [SerializeField, Min(0f)] private float revealDistance = 6.2f;
@@ -152,9 +184,20 @@ namespace TheSpaceBetween
         private readonly Plane[] frustum = new Plane[6];
         private float stateSeconds;
         private float captureTimer;
+        private bool catchingHeld;
         private float playerDistanceHint = -1f;
         private float bobPhase;
+        private bool patrolForward = true;
         private float reach;
+        private float patrolSpeed;
+        private float patrolNoise;
+        private float nextCurious;
+        private float curiousLeft;
+        private float curiousWeight;
+        private float curiousTilt;
+        private Transform curiousAt;
+        private Vector3 floatOffset;
+        private Vector3 leanIn;
 
         public DroneState State => state;
 
@@ -172,7 +215,26 @@ namespace TheSpaceBetween
 
         public int Catches => catches;
 
+        /// <summary>True while something else handles failure (the shaft climb has its own fall recovery): it still chases, but never catches.</summary>
+        public bool CatchingHeld => catchingHeld;
+
+        /// <summary>Stops or allows catching. The drone keeps chasing either way.</summary>
+        public void HoldCatching(bool held)
+        {
+            catchingHeld = held;
+            if (held)
+            {
+                captureTimer = 0f;
+            }
+        }
+
         public DroneRoute Route => route;
+
+        /// <summary>The search light, for a scripted scene that aims it itself.</summary>
+        public Light SearchLight => searchLight;
+
+        /// <summary>The visible drone, for a scripted scene that turns it itself.</summary>
+        public Transform Model => model;
 
         //==================== LIFECYCLE =====================
         private void Awake()
@@ -188,6 +250,8 @@ namespace TheSpaceBetween
             }
 
             bobPhase = Random.Range(0f, Mathf.PI * 2f);
+            patrolNoise = Random.Range(0f, 100f);
+            nextCurious = Random.Range(curiousEvery.x, curiousEvery.y);
         }
 
         private void Start()
@@ -206,7 +270,13 @@ namespace TheSpaceBetween
 
         private void Update()
         {
-            if (player == null || route == null || state == DroneState.Dormant || state == DroneState.Gone)
+            if (patrol)
+            {
+                Patrol(Time.deltaTime);
+                return;
+            }
+
+            if (player == null || route == null || state == DroneState.Dormant || state == DroneState.Gone || state == DroneState.Scripted)
             {
                 return;
             }
@@ -332,6 +402,33 @@ namespace TheSpaceBetween
         }
 
         /// <summary>
+        /// Hands the drone to a scripted scene, which then moves it and aims its light itself. The light comes on and the
+        /// hum plays; the drone no longer follows its route or catches anyone.
+        /// </summary>
+        public void BeginScripted()
+        {
+            if (state == DroneState.Gone)
+            {
+                return;
+            }
+
+            SetState(DroneState.Scripted);
+            SetLight(true);
+            PlayHum();
+        }
+
+        /// <summary>Takes the drone out of the level: light off, hum stopped, model hidden.</summary>
+        public void Dismiss()
+        {
+            SetState(DroneState.Gone);
+            SetLight(false);
+            if (model != null)
+            {
+                model.gameObject.SetActive(false);
+            }
+        }
+
+        /// <summary>
         /// Puts the drone Behind units behind the player along the route, pursuing (or, with Search Again, looking for the
         /// player first, as after a restart). Only for a moment the view is dark or the drone is out of sight.
         /// </summary>
@@ -358,14 +455,203 @@ namespace TheSpaceBetween
         }
 
         //==================== BEHAVIOUR =====================
+        // Once it has searched for a moment, it hunts when it sees the player, or when the player has got further away than
+        // it can see: the alarm is raised, so it follows the route after them instead of drifting behind (as after a
+        // restart, when a running player is out of range before the search is over).
         private void Search(float dt)
         {
             routeDistance = Mathf.Min(routeDistance + searchSpeed * dt, Mathf.Max(playerDistance - slotBehind - captureGap, routeDistance));
             SweepLight();
-            if (stateSeconds >= minSearchSeconds && gap <= detectRange && SeesPlayer())
+            if (stateSeconds >= minSearchSeconds && (gap > detectRange || SeesPlayer()))
             {
                 SetState(DroneState.Pursuing);
             }
+        }
+
+        // Back and forth along the route, easing in and out, with a pause at each end and curious stops on the way; no
+        // player involved.
+        private void Patrol(float dt)
+        {
+            if (route == null)
+            {
+                return;
+            }
+
+            if (searchLight != null && !searchLight.enabled)
+            {
+                SetLight(true);
+            }
+
+            stateSeconds += dt;
+            float target = patrolForward ? route.Length : 0f;
+            float remaining = Mathf.Abs(target - routeDistance);
+            float wantedSpeed = 0f;
+            if (curiousLeft > 0f)
+            {
+                curiousLeft -= dt;
+                if (curiousLeft <= 0f)
+                {
+                    curiousAt = null;
+                    nextCurious = Random.Range(curiousEvery.x, curiousEvery.y);
+                }
+            }
+            else if (stateSeconds >= patrolPause)
+            {
+                // Eases out of the stop and into the next one.
+                wantedSpeed = searchSpeed * Mathf.Clamp(remaining / 2.5f, 0.15f, 1f);
+                nextCurious -= dt;
+                if (nextCurious <= 0f && remaining > 3f)
+                {
+                    BeginCurious();
+                }
+            }
+            else if (curiousAt == null && stateSeconds > 0.4f && Random.value < dt * 0.8f)
+            {
+                // Waiting at the end of the route, it looks about.
+                BeginCurious();
+                curiousLeft = Mathf.Min(curiousLeft, patrolPause - stateSeconds + 0.6f);
+            }
+
+            patrolSpeed = Mathf.MoveTowards(patrolSpeed, wantedSpeed, searchSpeed * 0.8f * dt);
+            routeDistance = Mathf.MoveTowards(routeDistance, target, patrolSpeed * dt);
+            if (Mathf.Approximately(routeDistance, target))
+            {
+                patrolForward = !patrolForward;
+                stateSeconds = 0f;
+                patrolSpeed = 0f;
+            }
+
+            // Floating: a slow drift off the route, and a lean in toward whatever it is looking at.
+            patrolNoise += dt * 0.22f;
+            Vector3 drift = new Vector3(Noise(0f), Noise(17f) * 0.8f, Noise(43f)) * patrolFloat;
+            curiousWeight = Mathf.MoveTowards(curiousWeight, curiousAt != null ? 1f : 0f, dt * 1.6f);
+            Vector3 wantedLean = Vector3.zero;
+            if (curiousAt != null)
+            {
+                Vector3 to = curiousAt.position - transform.position;
+                if (to.sqrMagnitude > 0.01f)
+                {
+                    wantedLean = to.normalized * curiousLeanIn;
+                }
+            }
+
+            leanIn = Vector3.Lerp(leanIn, wantedLean, 1f - Mathf.Exp(-2f * dt));
+            floatOffset = drift + leanIn;
+
+            if (curiousWeight > 0.05f && curiousAt != null)
+            {
+                LookAtCurious(dt);
+            }
+            else
+            {
+                SweepLight();
+            }
+
+            Place(dt);
+            if (dt > 0f)
+            {
+                PosePatrol(dt);
+            }
+        }
+
+        private void BeginCurious()
+        {
+            Transform picked = null;
+            if (patrolInterests != null && patrolInterests.Length > 0)
+            {
+                for (int tries = 0; tries < 4 && picked == null; tries++)
+                {
+                    Transform t = patrolInterests[Random.Range(0, patrolInterests.Length)];
+                    if (t != null && t != transform && t.gameObject.activeInHierarchy)
+                    {
+                        picked = t;
+                    }
+                }
+            }
+
+            if (picked == null && Camera.main != null)
+            {
+                picked = Camera.main.transform;
+            }
+
+            if (picked == null)
+            {
+                nextCurious = Random.Range(curiousEvery.x, curiousEvery.y);
+                return;
+            }
+
+            curiousAt = picked;
+            curiousLeft = Random.Range(curiousSeconds.x, curiousSeconds.y);
+            curiousTilt = (Random.value < 0.5f ? -1f : 1f) * Random.Range(9f, 18f);
+        }
+
+        // The point it looks at: a camera is looked at but lit only on the floor in front of it, so the view is never
+        // blinded; anything else is lit directly.
+        private Vector3 CuriousPoint(out bool isCamera)
+        {
+            isCamera = curiousAt.GetComponent<Camera>() != null;
+            if (!isCamera)
+            {
+                return curiousAt.position + Vector3.up * 0.8f;
+            }
+
+            Vector3 flat = curiousAt.position - transform.position;
+            flat.y = 0f;
+            return transform.position + flat.normalized * 3.5f + Vector3.down * 4f;
+        }
+
+        private void LookAtCurious(float dt)
+        {
+            if (searchLight == null)
+            {
+                return;
+            }
+
+            Vector3 to = CuriousPoint(out _) - searchLight.transform.position;
+            if (to.sqrMagnitude > 0.01f)
+            {
+                Quaternion sweep = searchLight.transform.rotation;
+                Quaternion look = Quaternion.LookRotation(to);
+                searchLight.transform.rotation = Quaternion.Slerp(sweep, look, 1f - Mathf.Exp(-5f * curiousWeight * dt));
+            }
+        }
+
+        // The body: faces where it is going, leans into speeding up and back when slowing, rocks gently as it floats,
+        // and turns to whatever caught its eye with its head tilted.
+        private void PosePatrol(float dt)
+        {
+            if (model == null)
+            {
+                return;
+            }
+
+            Vector3 heading = route.DirectionAt(routeDistance) * (patrolForward ? 1f : -1f);
+            float side = Mathf.Abs(heading.x) > 0.2f ? Mathf.Sign(heading.x) : 1f;
+            float speedShare = searchSpeed > 0f ? patrolSpeed / searchSpeed : 0f;
+            float yaw = (side > 0f ? 90f : -90f) + Noise(71f) * 10f;
+            float pitch = 4f + speedShare * patrolLean + Noise(89f) * 3f;
+            float roll = Noise(97f) * 6f;
+            Quaternion travel = Quaternion.Euler(pitch, yaw, roll);
+
+            Quaternion wanted = travel;
+            if (curiousAt != null || curiousWeight > 0f)
+            {
+                Vector3 look = curiousAt != null ? curiousAt.position - transform.position : model.forward;
+                Vector3 flat = new Vector3(look.x, 0f, look.z);
+                if (flat.sqrMagnitude > 0.01f)
+                {
+                    float lookPitch = Mathf.Clamp(-Mathf.Atan2(look.y, flat.magnitude) * Mathf.Rad2Deg, -25f, 30f);
+                    Quaternion curious = Quaternion.LookRotation(flat) * Quaternion.Euler(lookPitch, 0f, curiousTilt);
+                    wanted = Quaternion.Slerp(travel, curious, Mathf.SmoothStep(0f, 1f, curiousWeight));
+                }
+            }
+
+            model.rotation = Quaternion.Slerp(model.rotation, wanted, 1f - Mathf.Exp(-3.5f * dt));
+        }
+
+        private float Noise(float lane)
+        {
+            return (Mathf.PerlinNoise(patrolNoise, lane + bobPhase) - 0.5f) * 2f;
         }
 
         private void Pursue(float dt)
@@ -385,7 +671,7 @@ namespace TheSpaceBetween
             float closeness = Mathf.Clamp01(1f - (gap - slotBehind) / (captureGap * 2f));
             reach = Mathf.MoveTowards(reach, closeness * reachDown, 2f * dt);
 
-            bool inReach = gap - slotBehind <= captureGap && gap > -1f && ControlIsWithPlayer();
+            bool inReach = gap - slotBehind <= captureGap && gap > -1f && !catchingHeld && ControlIsWithPlayer();
             captureTimer = inReach ? captureTimer + dt : 0f;
             if (captureTimer >= captureSeconds)
             {
@@ -393,10 +679,13 @@ namespace TheSpaceBetween
             }
         }
 
+        // Climbing after the player: kept Trail Gap behind like a pursuit, at Chase Speed while in view (so it keeps up with
+        // the climb on screen) and Catch Up Speed only out of view, so it is never seen jumping forward. It never catches.
         private void Trail(float dt)
         {
             float wanted = playerDistance - trailGap - slotBehind;
-            float speed = wanted - routeDistance > leashGap && !IsVisible() ? catchUpSpeed : trailSpeed;
+            float behind = wanted - routeDistance;
+            float speed = behind > leashGap ? (IsVisible() ? chaseSpeed : catchUpSpeed) : behind > 0.5f ? chaseSpeed : trailSpeed;
             routeDistance = Mathf.Min(routeDistance + speed * dt, Mathf.Max(wanted, routeDistance));
             reach = Mathf.MoveTowards(reach, 0f, 2f * dt);
             AimLight();
@@ -462,7 +751,7 @@ namespace TheSpaceBetween
         // The view is dark while a room restarts, so the drone simply waits behind the room's start again.
         private void OnRoomReset(RoomReset room)
         {
-            if (state == DroneState.Dormant || state == DroneState.Revealing || state == DroneState.Gone || state == DroneState.Holding || state == DroneState.Exiting)
+            if (state == DroneState.Dormant || state == DroneState.Revealing || state == DroneState.Gone || state == DroneState.Holding || state == DroneState.Exiting || state == DroneState.Scripted)
             {
                 return;
             }
@@ -523,7 +812,7 @@ namespace TheSpaceBetween
             }
 
             bobPhase += dt * 2.4f;
-            Vector3 at = route.PointAt(routeDistance) + Vector3.up * (heightOffset + Mathf.Sin(bobPhase) * bob - reach);
+            Vector3 at = route.PointAt(routeDistance) + Vector3.up * (heightOffset + Mathf.Sin(bobPhase) * bob - reach) + (patrol ? floatOffset : Vector3.zero);
             transform.position = at;
             if (model != null)
             {

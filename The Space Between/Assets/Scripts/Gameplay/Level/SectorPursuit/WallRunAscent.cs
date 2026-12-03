@@ -48,9 +48,6 @@ namespace TheSpaceBetween
         [Tooltip("At the first wall contact, drones further back than this (and out of view) come up to it, so they are glimpsed below.")]
         [SerializeField, Min(0f)] private float glimpseGap = 7f;
 
-        [Tooltip("On the platform, the drones wait this far behind along their route (down the shaft, out of view).")]
-        [SerializeField, Min(0f)] private float holdBelow = 28f;
-
         [Tooltip("The moving backdrop behind the shaft.")]
         [SerializeField] private VerticalBackdrop backdrop;
 
@@ -263,6 +260,9 @@ namespace TheSpaceBetween
         private void BeginClimb()
         {
             state = AscentState.Climbing;
+
+            // On the walls a fall is handled by the recovery, so the drones keep after the player but no longer catch them.
+            HoldCatching(true);
             lastWallSide = SideOf(player.transform.position);
             if (backdrop != null)
             {
@@ -331,22 +331,7 @@ namespace TheSpaceBetween
                 backdrop.Finish();
             }
 
-            // The drones wait well down the shaft, out of view, until the endpoint sends them up after the protagonist.
-            foreach (SecurityDrone drone in drones)
-            {
-                if (drone == null)
-                {
-                    continue;
-                }
-
-                if (!drone.IsVisible())
-                {
-                    drone.PlaceBehindPlayer(holdBelow);
-                }
-
-                drone.Hold();
-            }
-
+            // The drones keep after the protagonist across the platform (trailing, never catching) until the endpoint takes over.
             Log("on the upper platform");
         }
 
@@ -549,6 +534,18 @@ namespace TheSpaceBetween
                 }
 
                 state = AscentState.Waiting;
+                HoldCatching(false);
+            }
+        }
+
+        private void HoldCatching(bool held)
+        {
+            foreach (SecurityDrone drone in drones)
+            {
+                if (drone != null)
+                {
+                    drone.HoldCatching(held);
+                }
             }
         }
 

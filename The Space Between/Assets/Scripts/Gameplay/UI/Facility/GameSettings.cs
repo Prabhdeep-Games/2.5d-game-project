@@ -207,6 +207,25 @@ namespace TheSpaceBetween
             jumpKey = Application.isEditor ? -1 : PlayerPrefs.GetInt(Prefix + "JumpKey", -1);
         }
 
+        /// <summary>
+        /// Forgets a jump key chosen in this Editor session, so players keep the key they were built with. In a build the
+        /// saved choice is kept. Used by tests after changing the key.
+        /// </summary>
+        public static void UseBuiltInJumpKey()
+        {
+            if (!Application.isEditor)
+            {
+                return;
+            }
+
+            Load();
+            jumpKey = -1;
+            foreach (PlaceholderPlayerController player in Object.FindObjectsByType<PlaceholderPlayerController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                player.JumpAction.RemoveAllBindingOverrides();
+            }
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void StartEditorSessionWithTheBuiltInJumpKey()
         {
