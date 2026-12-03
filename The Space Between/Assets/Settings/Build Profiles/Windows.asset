@@ -30,6 +30,8 @@ MonoBehaviour:
     m_path: Assets/Scenes/Final Levels/L03_ObservationSection.unity
   - m_enabled: 1
     m_path: Assets/Scenes/Final Levels/L04_ContainmentWing.unity
+  - m_enabled: 1
+    m_path: Assets/Scenes/Final Levels/L05_ContainmentBreach.unity
   m_HasScriptingDefines: 0
   m_ScriptingDefines: []
   m_PlayerSettingsYaml:
