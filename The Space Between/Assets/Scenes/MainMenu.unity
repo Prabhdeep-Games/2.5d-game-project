@@ -9244,6 +9244,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 2a2adadfc51b8e74697beebe4c652d95, type: 3}
+--- !u!4 &1355260941 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8938772235320504210, guid: 2a2adadfc51b8e74697beebe4c652d95, type: 3}
+  m_PrefabInstance: {fileID: 1355260940}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1355505116
 GameObject:
   m_ObjectHideFlags: 0
@@ -9971,6 +9976,14 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: patrolLean
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: patrolFloat
+      value: 0.35
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
       propertyPath: patrolPause
       value: 3.2
       objectReference: {fileID: 0}
@@ -9979,9 +9992,49 @@ PrefabInstance:
       value: 1.8
       objectReference: {fileID: 0}
     - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: curiousLeanIn
+      value: 0.6
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
       propertyPath: startDistance
       value: 4
       objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: curiousEvery.x
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: curiousEvery.y
+      value: 13
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: curiousSeconds.x
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: curiousSeconds.y
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: patrolInterests.Array.size
+      value: 4
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: 'patrolInterests.Array.data[0]'
+      value: 
+      objectReference: {fileID: 1804964639}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: 'patrolInterests.Array.data[1]'
+      value: 
+      objectReference: {fileID: 1804964639}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: 'patrolInterests.Array.data[2]'
+      value: 
+      objectReference: {fileID: 1355260941}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: 'patrolInterests.Array.data[3]'
+      value: 
+      objectReference: {fileID: 1866872829}
     - target: {fileID: 8694807233412713753, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
       propertyPath: m_Name
       value: Menu Drone 2
@@ -12591,6 +12644,14 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: patrolLean
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: patrolFloat
+      value: 0.35
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
       propertyPath: patrolPause
       value: 2.5
       objectReference: {fileID: 0}
@@ -12598,6 +12659,46 @@ PrefabInstance:
       propertyPath: searchSpeed
       value: 2.2
       objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: curiousLeanIn
+      value: 0.6
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: curiousEvery.x
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: curiousEvery.y
+      value: 13
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: curiousSeconds.x
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: curiousSeconds.y
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: patrolInterests.Array.size
+      value: 4
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: 'patrolInterests.Array.data[0]'
+      value: 
+      objectReference: {fileID: 1804964639}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: 'patrolInterests.Array.data[1]'
+      value: 
+      objectReference: {fileID: 1804964639}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: 'patrolInterests.Array.data[2]'
+      value: 
+      objectReference: {fileID: 1355260941}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: 'patrolInterests.Array.data[3]'
+      value: 
+      objectReference: {fileID: 1431168814}
     - target: {fileID: 8694807233412713753, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
       propertyPath: m_Name
       value: Menu Drone 1

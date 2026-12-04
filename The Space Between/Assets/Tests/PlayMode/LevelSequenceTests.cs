@@ -2174,26 +2174,53 @@ namespace TheSpaceBetween.Tests
             Assert.IsTrue(end.Started, "The endpoint is reached.");
         }
 
-        [UnityTest, Timeout(60000)]
-        public IEnumerator MainMenu_TwoDronesPatrolTheHall_SilentlyAndSearching()
+        [UnityTest, Timeout(90000)]
+        public IEnumerator MainMenu_TwoDronesFloatAboutTheHall_Smoothly_Curious_SilentlyAndSearching()
         {
             yield return SceneManager.LoadSceneAsync("MainMenu", LoadSceneMode.Single);
             yield return WaitReal(0.5f);
             SecurityDrone[] drones = Object.FindObjectsByType<SecurityDrone>(FindObjectsSortMode.InstanceID);
             Assert.AreEqual(2, drones.Length, "Two drones in the menu hall.");
             var from = new Vector3[drones.Length];
+            var last = new Vector3[drones.Length];
             for (int i = 0; i < drones.Length; i++)
             {
-                from[i] = drones[i].transform.position;
+                from[i] = last[i] = drones[i].transform.position;
             }
 
-            yield return WaitReal(5f);
+            // Watched for a while: they move about, never jitter, and stop now and then to look at something.
+            float fastest = 0f;
+            var lookedAt = new HashSet<string>();
+            float started = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - started < 16f)
+            {
+                yield return null;
+                float dt = Time.deltaTime;
+                for (int i = 0; i < drones.Length; i++)
+                {
+                    Vector3 now = drones[i].transform.position;
+                    if (dt > 0.008f)
+                    {
+                        fastest = Mathf.Max(fastest, Vector3.Distance(last[i], now) / dt);
+                    }
+
+                    last[i] = now;
+                    if (drones[i].CuriousAbout != null)
+                    {
+                        lookedAt.Add(drones[i].CuriousAbout.name);
+                    }
+                }
+            }
+
             for (int i = 0; i < drones.Length; i++)
             {
                 Assert.Greater(Vector3.Distance(from[i], drones[i].transform.position), 1f, $"'{drones[i].name}' patrols, it does not just hover.");
                 Assert.IsTrue(drones[i].GetComponentInChildren<Light>().enabled, "Its search light is on.");
                 Assert.IsFalse(drones[i].transform.Find("Drone Hum (slot)").GetComponent<AudioSource>().isPlaying, "No hum in the menu.");
             }
+
+            Assert.Less(fastest, 3f, "They float smoothly, never faster than a gentle flight and never trembling.");
+            Assert.Greater(lookedAt.Count, 0, "Now and then a drone stops to look at something.");
         }
 
         [UnityTest, Timeout(90000)]
@@ -2887,24 +2914,63 @@ namespace TheSpaceBetween.Tests
         }
 
         //==================== LEVEL 6 =====================
+        // The Core Eye's watch on a standing player: chest or head in view.
+        private static bool EyeSees(SecurityCamera eye, Vector3 at)
+        {
+            return eye.CanSee(at) || eye.CanSee(at + Vector3.up * 0.8f);
+        }
+
+        // Waits for the Core Eye's cone to pass over a place and leave it, so a swap there starts a safe window. A place it
+        // never sweeps over is safe at once (after one full sweep without seeing it).
+        private static IEnumerator WaitForTheEyeToPass(SecurityCamera eye, Vector3 at)
+        {
+            float started = Time.realtimeSinceStartup;
+            while (!EyeSees(eye, at) && Time.realtimeSinceStartup - started < 13f)
+            {
+                yield return null;
+            }
+
+            yield return WaitRealUntil(() => !EyeSees(eye, at), 8f);
+        }
+
+        private static List<T> SortedByX<T>() where T : Component
+        {
+            var list = new List<T>(Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+            list.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+            return list;
+        }
+
         [UnityTest]
-        public IEnumerator Level06_DisplacingTheThreeAnchors_ShutsTheCoreDown_ThenTheExitOpens()
+        public IEnumerator Level06_DisplacingTheThreeAnchors_UnderTheEyesSweep_FadesEachFigure_ShutsTheCoreDown_ThenTheExitOpens()
         {
             yield return Load(Level06);
+            ShowAllRooms();
             CoreShutdown core = Object.FindAnyObjectByType<CoreShutdown>(FindObjectsInactive.Include);
+            SecurityCamera eye = Object.FindAnyObjectByType<SecurityCamera>(FindObjectsInactive.Include);
             Assert.AreEqual(3, core.AnchorCount);
             AccessDoor door = ExitDoorOf(core);
             Assert.AreEqual(AccessDoor.DoorState.Closed, door.State, "The chamber is sealed while the core runs.");
-            var anchors = new System.Collections.Generic.List<CoreAnchor>(Object.FindObjectsByType<CoreAnchor>(FindObjectsInactive.Include, FindObjectsSortMode.None));
-            anchors.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+            List<CoreAnchor> anchors = SortedByX<CoreAnchor>();
+            List<CradleShutter> shutters = SortedByX<CradleShutter>();
+            List<ObservedFigure> figures = SortedByX<ObservedFigure>();
+            Assert.AreEqual(3, shutters.Count, "A shutter over every cradle.");
+            Assert.AreEqual(3, figures.Count, "A figure in every anchor.");
             Vector3 origin = core.GetComponentInParent<GeneratedRoom>(true).transform.position;
 
-            // A: through the floor-to-ceiling glass. B: from the floor up onto the plinth. C: along the ledge from the lift side.
+            // A: through the floor-to-ceiling glass. B: from the floor up onto the plinth. C: from under the hood at the lift top.
             Vector3[] standAt = { origin + new Vector3(12.8f, 1.1f, 0f), origin + new Vector3(24.5f, 1.1f, 0f), origin + new Vector3(51.4f, 11.1f, 0f) };
+            // Between swaps the player waits out of the eye's sight: under the two gantries, then under the hood at the lift top.
+            Vector3[] hideAt = { new Vector3(70f, 13.1f, 0f), new Vector3(83.5f, 13.1f, 0f), new Vector3(113f, 23.1f, 0f) };
             for (int i = 0; i < 3; i++)
             {
+                Assert.AreSame(anchors[i], figures[i].Anchor, $"Figure {i + 1} belongs to anchor {i + 1}.");
+                Teleport(hideAt[i]);
+                yield return WaitForTheEyeToPass(eye, standAt[i]);
+                yield return WaitRealUntil(() => !eye.IsAlarmed && shutters[i].IsOpen, 5f);
+                Assert.IsFalse(eye.IsAlarmed, $"Waiting under cover {i + 1}, the player is not seen.");
                 Teleport(standAt[i]);
-                yield return WaitReal(0.6f);
+                yield return WaitReal(0.4f);
+                Assert.IsTrue(shutters[i].IsOpen, $"Shutter {i + 1} is open while the eye looks elsewhere.");
                 yield return SwapWith(anchors[i].Anchor);
                 Assert.AreEqual(SwapRejection.None, ability.LastResult, $"Anchor {i + 1} can be swapped from where it is approached. At {player.transform.position}");
                 yield return WaitReal(0.2f);
@@ -2913,17 +2979,122 @@ namespace TheSpaceBetween.Tests
                 {
                     Assert.AreEqual("Running", core.Stage, "The core keeps running until every anchor is out.");
                     Assert.AreEqual(AccessDoor.DoorState.Closed, door.State);
+                    // Never looked at through the point, the figure shows itself as its anchor goes, then fades.
+                    yield return WaitRealUntil(() => figures[i].Reveal > 0.3f, 2f);
+                    Assert.Greater(figures[i].Reveal, 0.3f, $"Figure {i + 1} appears as its anchor is displaced.");
+                    yield return WaitRealUntil(() => figures[i].Presence < 1f, 3f);
+                    Assert.Less(figures[i].Presence, 1f, $"Figure {i + 1} begins to fade.");
+                    Assert.AreEqual(1f, figures[i + 1].Presence, $"Figure {i + 2} has not begun to fade.");
                 }
             }
 
             yield return WaitRealUntil(() => core.Stage != "Running", 2f);
             Assert.IsTrue(FacilityUI.Current.IsCutscene && GameplayHold.Active, "Control is held while the core goes down.");
+            Assert.IsFalse(eye.IsPowered, "The core's eye goes dark with it.");
             yield return WaitRealUntil(() => core.IsDown, 10f);
             Assert.IsTrue(core.IsDown, $"The shutdown finishes. Stage {core.Stage}");
             yield return WaitRealUntil(() => door.State == AccessDoor.DoorState.Open, 4f);
             Assert.AreEqual(AccessDoor.DoorState.Open, door.State, "The sealed exit opens.");
             Assert.IsFalse(GameplayHold.Active, "Control comes back.");
             Assert.IsFalse(FacilityUI.Current.IsCutscene);
+            foreach (ObservedFigure figure in figures)
+            {
+                Assert.IsTrue(figure.Gone, $"'{figure.name}' is gone with its anchor.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Level06_TheObservationPoint_RevealsAFigureInEachAnchor_ThatStaysAfterLooking()
+        {
+            yield return Load(Level06);
+            ShowAllRooms();
+            ObservationPoint point = Object.FindAnyObjectByType<ObservationPoint>(FindObjectsInactive.Include);
+            List<ObservedFigure> figures = SortedByX<ObservedFigure>();
+            Assert.AreEqual(3, figures.Count);
+            foreach (ObservedFigure figure in figures)
+            {
+                Assert.AreEqual(0f, figure.Visibility, $"'{figure.name}' is not there before the player looks.");
+            }
+
+            Teleport(point.transform.position + new Vector3(0.3f, 0.1f, 0f));
+            yield return WaitReal(0.5f);
+            yield return Tap(keyboard.eKey);
+            yield return WaitRealUntil(() => point.IsObserving, 2f);
+            Assert.IsTrue(point.IsObserving, "The point at the chamber's entrance looks over the core.");
+            yield return WaitReal(2.2f);
+            foreach (ObservedFigure figure in figures)
+            {
+                Assert.AreEqual(1f, figure.Visibility, 0.001f, $"Seen through the point, '{figure.name}' stands in its anchor.");
+            }
+
+            yield return Tap(keyboard.eKey);
+            yield return WaitRealUntil(() => !point.IsObserving && player.enabled && !player.ControlLocked, 4f);
+            Assert.IsFalse(point.IsObserving);
+            yield return WaitReal(1f);
+            foreach (ObservedFigure figure in figures)
+            {
+                Assert.AreEqual(1f, figure.Visibility, 0.001f, $"'{figure.name}' is still there after looking away.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Level06_TheCoreEye_SweepsTheChamber_BeingSeenShuttersTheAnchorsAndHaltsTheLift_HidingOpensThemAgain()
+        {
+            yield return Load(Level06);
+            ShowAllRooms();
+            SecurityCamera eye = Object.FindAnyObjectByType<SecurityCamera>(FindObjectsInactive.Include);
+            List<CoreAnchor> anchors = SortedByX<CoreAnchor>();
+            List<CradleShutter> shutters = SortedByX<CradleShutter>();
+            MovingPlatform lift = Object.FindAnyObjectByType<MovingPlatform>(FindObjectsInactive.Include);
+            Vector3 swapA = new Vector3(76f, 13.1f, 0f);
+            Vector3 underCover = new Vector3(70f, 13.1f, 0f);
+
+            // Under the first gantry, a whole sweep passes without the eye finding the player.
+            Teleport(underCover);
+            bool alarmed = false;
+            float least = 0f, most = 0f;
+            float started = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - started < 12.5f)
+            {
+                alarmed |= eye.IsAlarmed;
+                least = Mathf.Min(least, eye.SweepOffset);
+                most = Mathf.Max(most, eye.SweepOffset);
+                yield return null;
+            }
+
+            Assert.Greater(most - least, 80f, "The eye sweeps the chamber from side to side.");
+            Assert.IsFalse(alarmed, "Under the gantry the sweep never finds the player.");
+            foreach (CradleShutter shutter in shutters)
+            {
+                Assert.IsTrue(shutter.IsOpen, $"'{shutter.name}' stays open.");
+            }
+
+            // Out in the open, the sweep finds the player: every cradle shutters and the lift halts.
+            Teleport(swapA);
+            yield return WaitRealUntil(() => eye.IsAlarmed, 13f);
+            Assert.IsTrue(eye.IsAlarmed, "In the open, the sweep finds the player.");
+            yield return WaitReal(0.5f);
+            foreach (CradleShutter shutter in shutters)
+            {
+                Assert.IsTrue(shutter.IsShut, $"'{shutter.name}' drops shut.");
+            }
+
+            Assert.IsTrue(lift.IsLockedDown, "The lift is held while the alarm is on.");
+            yield return SwapWith(anchors[0].Anchor);
+            Assert.AreNotEqual(SwapRejection.None, ability.LastResult, "A shut cradle cannot be swapped with.");
+            Assert.IsFalse(anchors[0].Released);
+
+            // Back under cover: the eye lets go and the shutters rise.
+            Teleport(underCover);
+            yield return WaitRealUntil(() => !eye.IsAlarmed, 5f);
+            Assert.IsFalse(eye.IsAlarmed, "Out of view, the alarm ends.");
+            yield return WaitRealUntil(() => shutters.TrueForAll(s => s.IsOpen), 3f);
+            foreach (CradleShutter shutter in shutters)
+            {
+                Assert.IsTrue(shutter.IsOpen, $"'{shutter.name}' rises open again.");
+            }
+
+            Assert.IsFalse(lift.IsLockedDown, "The lift is free again.");
         }
 
         //==================== LEVEL 7 =====================

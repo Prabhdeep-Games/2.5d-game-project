@@ -19,6 +19,9 @@ namespace TheSpaceBetween
         [Tooltip("Powered when the core is down, such as the chamber's sealed exit door.")]
         [SerializeField] private List<Mechanism> exitDoors = new List<Mechanism>();
 
+        [Tooltip("Switched off the moment the shutdown starts, such as the core's security camera.")]
+        [SerializeField] private List<Mechanism> switchedOffAtStart = new List<Mechanism>();
+
         [Header("Sequence")]
         [Tooltip("The still view of the core held during the shutdown. Off until then.")]
         [SerializeField] private CinemachineCamera coreView;
@@ -107,6 +110,14 @@ namespace TheSpaceBetween
         private IEnumerator Play(FacilityUI ui)
         {
             stage = "Settling";
+            foreach (Mechanism mechanism in switchedOffAtStart)
+            {
+                if (mechanism != null)
+                {
+                    mechanism.SetPowered(false);
+                }
+            }
+
             if (ui != null)
             {
                 ui.SetCutscene(true);

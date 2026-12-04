@@ -150,19 +150,19 @@ namespace TheSpaceBetween
         [SerializeField, Min(0f)] private float patrolPause = 2f;
 
         [Tooltip("How far the patrol drifts off its route as it floats, in world units.")]
-        [SerializeField, Min(0f)] private float patrolFloat = 0.45f;
+        [SerializeField, Min(0f)] private float patrolFloat = 0.35f;
 
         [Tooltip("How far the patrol leans into its moves (and back as it stops), in degrees.")]
-        [SerializeField, Min(0f)] private float patrolLean = 14f;
+        [SerializeField, Min(0f)] private float patrolLean = 7f;
 
         [Tooltip("Seconds between the patrol's curious stops (a random time in this range).")]
-        [SerializeField] private Vector2 curiousEvery = new Vector2(4f, 9f);
+        [SerializeField] private Vector2 curiousEvery = new Vector2(7f, 13f);
 
         [Tooltip("Seconds a curious stop lasts (a random time in this range).")]
-        [SerializeField] private Vector2 curiousSeconds = new Vector2(1.8f, 3.4f);
+        [SerializeField] private Vector2 curiousSeconds = new Vector2(3f, 5f);
 
         [Tooltip("How far the patrol leans in toward what it is looking at, in world units.")]
-        [SerializeField, Min(0f)] private float curiousLeanIn = 0.9f;
+        [SerializeField, Min(0f)] private float curiousLeanIn = 0.6f;
 
         [Tooltip("What the patrol stops to look at. Empty means the main camera.")]
         [SerializeField] private Transform[] patrolInterests = new Transform[0];
@@ -190,7 +190,12 @@ namespace TheSpaceBetween
         private bool patrolForward = true;
         private float reach;
         private float patrolSpeed;
+        private bool lookedAtEnd;
+        private bool posed;
+        private Quaternion bodyAim;
+        private Quaternion lightAim;
         private float patrolNoise;
+        private float noiseSeed;
         private float nextCurious;
         private float curiousLeft;
         private float curiousWeight;
@@ -198,6 +203,7 @@ namespace TheSpaceBetween
         private Transform curiousAt;
         private Vector3 floatOffset;
         private Vector3 leanIn;
+        private Vector3 leanAim;
 
         public DroneState State => state;
 
@@ -236,6 +242,9 @@ namespace TheSpaceBetween
         /// <summary>The visible drone, for a scripted scene that turns it itself.</summary>
         public Transform Model => model;
 
+        /// <summary>On patrol: what the drone has stopped to look at right now, or nothing.</summary>
+        public Transform CuriousAbout => curiousAt;
+
         //==================== LIFECYCLE =====================
         private void Awake()
         {
@@ -251,6 +260,7 @@ namespace TheSpaceBetween
 
             bobPhase = Random.Range(0f, Mathf.PI * 2f);
             patrolNoise = Random.Range(0f, 100f);
+            noiseSeed = Random.Range(0f, 100f);
             nextCurious = Random.Range(curiousEvery.x, curiousEvery.y);
         }
 
@@ -498,33 +508,35 @@ namespace TheSpaceBetween
             else if (stateSeconds >= patrolPause)
             {
                 // Eases out of the stop and into the next one.
-                wantedSpeed = searchSpeed * Mathf.Clamp(remaining / 2.5f, 0.15f, 1f);
+                wantedSpeed = searchSpeed * Mathf.Clamp(remaining / 4f, 0.12f, 1f);
                 nextCurious -= dt;
                 if (nextCurious <= 0f && remaining > 3f)
                 {
                     BeginCurious();
                 }
             }
-            else if (curiousAt == null && stateSeconds > 0.4f && Random.value < dt * 0.8f)
+            else if (!lookedAtEnd && stateSeconds > 0.5f)
             {
-                // Waiting at the end of the route, it looks about.
+                // Waiting at the end of the route, it takes one slow look at something.
+                lookedAtEnd = true;
                 BeginCurious();
-                curiousLeft = Mathf.Min(curiousLeft, patrolPause - stateSeconds + 0.6f);
+                curiousLeft = Mathf.Max(curiousLeft, patrolPause);
             }
 
-            patrolSpeed = Mathf.MoveTowards(patrolSpeed, wantedSpeed, searchSpeed * 0.8f * dt);
+            patrolSpeed = Mathf.MoveTowards(patrolSpeed, wantedSpeed, searchSpeed * 0.4f * dt);
             routeDistance = Mathf.MoveTowards(routeDistance, target, patrolSpeed * dt);
             if (Mathf.Approximately(routeDistance, target))
             {
                 patrolForward = !patrolForward;
                 stateSeconds = 0f;
                 patrolSpeed = 0f;
+                lookedAtEnd = false;
             }
 
             // Floating: a slow drift off the route, and a lean in toward whatever it is looking at.
-            patrolNoise += dt * 0.22f;
+            patrolNoise += dt * 0.1f;
             Vector3 drift = new Vector3(Noise(0f), Noise(17f) * 0.8f, Noise(43f)) * patrolFloat;
-            curiousWeight = Mathf.MoveTowards(curiousWeight, curiousAt != null ? 1f : 0f, dt * 1.6f);
+            curiousWeight = Mathf.MoveTowards(curiousWeight, curiousAt != null ? 1f : 0f, dt * 0.7f);
             Vector3 wantedLean = Vector3.zero;
             if (curiousAt != null)
             {
@@ -535,17 +547,11 @@ namespace TheSpaceBetween
                 }
             }
 
-            leanIn = Vector3.Lerp(leanIn, wantedLean, 1f - Mathf.Exp(-2f * dt));
+            leanAim = Vector3.Lerp(leanAim, wantedLean, 1f - Mathf.Exp(-1.2f * dt));
+            leanIn = Vector3.Lerp(leanIn, leanAim, 1f - Mathf.Exp(-1.2f * dt));
             floatOffset = drift + leanIn;
 
-            if (curiousWeight > 0.05f && curiousAt != null)
-            {
-                LookAtCurious(dt);
-            }
-            else
-            {
-                SweepLight();
-            }
+            PatrolLight(dt);
 
             Place(dt);
             if (dt > 0f)
@@ -582,7 +588,7 @@ namespace TheSpaceBetween
 
             curiousAt = picked;
             curiousLeft = Random.Range(curiousSeconds.x, curiousSeconds.y);
-            curiousTilt = (Random.value < 0.5f ? -1f : 1f) * Random.Range(9f, 18f);
+            curiousTilt = (Random.value < 0.5f ? -1f : 1f) * Random.Range(6f, 12f);
         }
 
         // The point it looks at: a camera is looked at but lit only on the floor in front of it, so the view is never
@@ -600,20 +606,27 @@ namespace TheSpaceBetween
             return transform.position + flat.normalized * 3.5f + Vector3.down * 4f;
         }
 
-        private void LookAtCurious(float dt)
+        // A slow sweep of the floor, blended toward whatever caught its eye; it always glides from one to the other.
+        private void PatrolLight(float dt)
         {
             if (searchLight == null)
             {
                 return;
             }
 
-            Vector3 to = CuriousPoint(out _) - searchLight.transform.position;
-            if (to.sqrMagnitude > 0.01f)
+            float swing = Mathf.Sin(Time.time * 0.55f + bobPhase) * 30f;
+            Quaternion sweep = Quaternion.Euler(60f + swing * 0.3f, 90f + swing, 0f);
+            Quaternion wanted = sweep;
+            if (curiousAt != null || curiousWeight > 0f)
             {
-                Quaternion sweep = searchLight.transform.rotation;
-                Quaternion look = Quaternion.LookRotation(to);
-                searchLight.transform.rotation = Quaternion.Slerp(sweep, look, 1f - Mathf.Exp(-5f * curiousWeight * dt));
+                Vector3 to = (curiousAt != null ? CuriousPoint(out _) : searchLight.transform.position + searchLight.transform.forward) - searchLight.transform.position;
+                if (to.sqrMagnitude > 0.01f)
+                {
+                    wanted = Quaternion.Slerp(sweep, Quaternion.LookRotation(to), Mathf.SmoothStep(0f, 1f, curiousWeight));
+                }
             }
+
+            searchLight.transform.rotation = Glide(ref lightAim, searchLight.transform.rotation, wanted, 1.6f, 60f, dt);
         }
 
         // The body: faces where it is going, leans into speeding up and back when slowing, rocks gently as it floats,
@@ -628,9 +641,9 @@ namespace TheSpaceBetween
             Vector3 heading = route.DirectionAt(routeDistance) * (patrolForward ? 1f : -1f);
             float side = Mathf.Abs(heading.x) > 0.2f ? Mathf.Sign(heading.x) : 1f;
             float speedShare = searchSpeed > 0f ? patrolSpeed / searchSpeed : 0f;
-            float yaw = (side > 0f ? 90f : -90f) + Noise(71f) * 10f;
-            float pitch = 4f + speedShare * patrolLean + Noise(89f) * 3f;
-            float roll = Noise(97f) * 6f;
+            float yaw = (side > 0f ? 90f : -90f) + Noise(71f) * 5f;
+            float pitch = 4f + speedShare * patrolLean + Noise(89f) * 2f;
+            float roll = Noise(97f) * 3f;
             Quaternion travel = Quaternion.Euler(pitch, yaw, roll);
 
             Quaternion wanted = travel;
@@ -646,12 +659,29 @@ namespace TheSpaceBetween
                 }
             }
 
-            model.rotation = Quaternion.Slerp(model.rotation, wanted, 1f - Mathf.Exp(-3.5f * dt));
+            model.rotation = Glide(ref bodyAim, model.rotation, wanted, 1.5f, 80f, dt);
+        }
+
+        // Two smoothings in a row, so a turn starts gently as well as ending gently, and never faster than Max Degrees
+        // per second: no sudden starts.
+        private Quaternion Glide(ref Quaternion aim, Quaternion current, Quaternion wanted, float rate, float maxDegrees, float dt)
+        {
+            if (!posed)
+            {
+                bodyAim = model != null ? model.rotation : Quaternion.identity;
+                lightAim = searchLight != null ? searchLight.transform.rotation : Quaternion.identity;
+                posed = true;
+            }
+
+            float blend = 1f - Mathf.Exp(-rate * dt);
+            aim = Quaternion.Slerp(aim, wanted, blend);
+            Quaternion next = Quaternion.Slerp(current, aim, blend);
+            return Quaternion.RotateTowards(current, next, maxDegrees * dt);
         }
 
         private float Noise(float lane)
         {
-            return (Mathf.PerlinNoise(patrolNoise, lane + bobPhase) - 0.5f) * 2f;
+            return (Mathf.PerlinNoise(patrolNoise, lane + noiseSeed) - 0.5f) * 2f;
         }
 
         private void Pursue(float dt)
@@ -814,7 +844,7 @@ namespace TheSpaceBetween
             bobPhase += dt * 2.4f;
             Vector3 at = route.PointAt(routeDistance) + Vector3.up * (heightOffset + Mathf.Sin(bobPhase) * bob - reach) + (patrol ? floatOffset : Vector3.zero);
             transform.position = at;
-            if (model != null)
+            if (model != null && !patrol)
             {
                 Vector3 heading = route.DirectionAt(routeDistance);
                 float side = Mathf.Abs(heading.x) > 0.2f ? Mathf.Sign(heading.x) : (player != null ? Mathf.Sign(player.transform.position.x - at.x + 0.001f) : 1f);
