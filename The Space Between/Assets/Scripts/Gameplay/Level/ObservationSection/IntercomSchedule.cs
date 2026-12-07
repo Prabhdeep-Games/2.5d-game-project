@@ -5,7 +5,8 @@ namespace TheSpaceBetween
 {
     /// <summary>
     /// Routine announcements from the ceiling speakers: every Min to Max Interval seconds one speaker plays its clip,
-    /// taking turns, never while another is still talking and never during a failure, a cutscene or a level change.
+    /// taking turns, never while another speaker or an Intercom Announcement is still talking and never during a
+    /// failure, a cutscene or a level change.
     /// Observing does not stop it. A speaker without a clip is skipped, so the slots can stay empty until the
     /// recordings are supplied.
     /// </summary>
@@ -26,6 +27,22 @@ namespace TheSpaceBetween
 
         public int Played { get; private set; }
 
+        private void OnEnable()
+        {
+            foreach (AudioSource s in speakers)
+            {
+                IntercomAnnouncement.Register(s);
+            }
+        }
+
+        private void OnDisable()
+        {
+            foreach (AudioSource s in speakers)
+            {
+                IntercomAnnouncement.Unregister(s);
+            }
+        }
+
         private void Start()
         {
             nextAt = Time.unscaledTime + firstAfter;
@@ -40,6 +57,7 @@ namespace TheSpaceBetween
 
             FacilityUI ui = FacilityUI.Current;
             bool busy = ui != null && (ui.IsReturning || ui.IsLeaving || ui.IsCutscene || ui.IsPaused);
+            busy |= IntercomAnnouncement.AnyPlaying;
             foreach (AudioSource s in speakers)
             {
                 busy |= s != null && s.isPlaying;
