@@ -35,7 +35,7 @@ namespace TheSpaceBetween.Tests
             (Level03, Level04, "WHAT IS GOING ON?", false),
             (Level04, Level05, "", false),
             (Level05, Level06, "WHO WAS I?", false),
-            (Level06, Level07, "RESTORING SYSTEMS", false),
+            (Level06, Level07, "", false),
             (Level07, Level08, "", true),
         };
         private static readonly string[] ProgressKeys =
@@ -2224,7 +2224,7 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest, Timeout(90000)]
-        public IEnumerator FirstLevels_EveryPitHasPlaceholderSpikes_AndTheCameraLooksAhead()
+        public IEnumerator FirstLevels_EveryPitBurns_WithFireFittedToIt_AndTheCameraLooksAhead()
         {
             foreach (string level in new[] { Level00, Level01, Level03 })
             {
@@ -2233,24 +2233,73 @@ namespace TheSpaceBetween.Tests
                 foreach (TraversalHazard pit in Object.FindObjectsByType<TraversalHazard>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 {
                     Transform room = pit.transform.parent.parent;
-                    string spikeName = "Pit Spikes (placeholder) " + pit.name.Replace(" Pit Hazard", "");
-                    Transform found = room.Find("Elements/" + spikeName);
+                    string gap = pit.name.Replace(" Pit Hazard", "");
+                    Transform found = room.Find("Elements/Pit Fire " + gap);
                     if (found == null)
                     {
-                        found = room.Find(spikeName);
+                        found = room.Find("Pit Fire " + gap);
                     }
 
-                    Assert.NotNull(found, $"{level}: '{room.name}/{pit.name}' has spikes.");
-                    GameObject spikes = found.gameObject;
-                    Bounds hazard = pit.GetComponent<Collider>().bounds;
-                    Assert.AreEqual(hazard.center.x, spikes.transform.position.x, 0.2f, $"{level}: under the pit.");
-                    Assert.Less(spikes.transform.position.y, hazard.max.y, $"{level}: at the bottom of the pit.");
-                    Assert.AreEqual(0, spikes.GetComponentsInChildren<Collider>(true).Length, $"{level}: the spikes only show the danger; the pit itself fails the player.");
+                    Assert.NotNull(found, $"{level}: '{room.name}/{pit.name}' has fire.");
+                    Assert.IsNull(room.Find("Pit Spikes (placeholder) " + gap), $"{level}: the spikes are gone.");
+                    Assert.IsNull(room.Find("Elements/Pit Spikes (placeholder) " + gap), $"{level}: the spikes are gone.");
+
+                    PitFire fire = found.GetComponent<PitFire>();
+                    Assert.NotNull(fire, $"{level}: '{found.name}' is a Pit Fire.");
+                    // The pit's room may still be switched off (rooms load near the player), and a switched-off collider has
+                    // no bounds, so they are worked out from the box itself.
+                    BoxCollider box = pit.GetComponent<BoxCollider>();
+                    Vector3 boxSize = Vector3.Scale(box.size, box.transform.lossyScale);
+                    Bounds hazard = new Bounds(box.transform.TransformPoint(box.center), new Vector3(Mathf.Abs(boxSize.x), Mathf.Abs(boxSize.y), Mathf.Abs(boxSize.z)));
+                    Assert.AreEqual(hazard.center.x, fire.transform.position.x, 0.2f, $"{level}: under the pit.");
+                    Assert.Less(fire.transform.position.y, hazard.min.y, $"{level}: on the floor of the pit.");
+                    Assert.AreEqual(hazard.size.x, fire.Width, 0.05f, $"{level}: as wide as the pit.");
+                    Assert.AreEqual(hazard.size.z, fire.Depth, 0.05f, $"{level}: as deep as the pit.");
+                    Assert.Less(fire.transform.position.y + fire.FlameHeight, hazard.max.y + 2.5f, $"{level}: the flames stay in the pit.");
+                    Assert.AreEqual(0, found.GetComponentsInChildren<Collider>(true).Length, $"{level}: the fire only shows the danger; the pit itself fails the player.");
+                    Assert.AreEqual(0, found.GetComponentsInChildren<AudioSource>(true).Length, $"{level}: no sound was added.");
                 }
 
                 Unity.Cinemachine.CinemachinePositionComposer follow = FindNamed("CM Follow Camera").GetComponent<Unity.Cinemachine.CinemachinePositionComposer>();
                 Assert.IsTrue(follow.Lookahead.Enabled && follow.Lookahead.IgnoreY, $"{level}: the camera leads sideways only.");
                 Assert.AreEqual(0.35f, follow.Lookahead.Time, 0.001f, $"{level}: by a third of a second of movement.");
+            }
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level03_ThePitFire_Burns_Flickers_AndThrowsEmbers_InGameTime()
+        {
+            yield return Load(Level03);
+            PitFire fire = Object.FindAnyObjectByType<PitFire>(FindObjectsInactive.Include);
+            Assert.NotNull(fire, "Level 3 has a pit fire.");
+            TeleportToFeet(new Vector3(fire.transform.position.x - fire.Width * 0.5f - 3f, fire.transform.position.y + 4.2f, 0f));
+            yield return WaitRealUntil(() => fire.isActiveAndEnabled, 3f);
+            Assert.IsTrue(fire.isActiveAndEnabled, "Its room is loaded next to the player, and the fire with it.");
+
+            float lowest = float.MaxValue;
+            float highest = float.MinValue;
+            for (int i = 0; i < 40; i++)
+            {
+                yield return null;
+                lowest = Mathf.Min(lowest, fire.LightNow);
+                highest = Mathf.Max(highest, fire.LightNow);
+            }
+
+            Assert.IsTrue(fire.FireLight.enabled && fire.FireLight.type == LightType.Point, "A warm light burns in the pit.");
+            Assert.Greater(fire.FireLight.color.r, fire.FireLight.color.b * 2f, "It is warm, never cyan.");
+            Assert.Greater(highest - lowest, 0.1f, "It flickers.");
+            Assert.Greater(lowest, 0f, "It never goes out.");
+
+            foreach (ParticleSystem part in fire.GetComponentsInChildren<ParticleSystem>())
+            {
+                Assert.IsTrue(part.isPlaying, $"'{part.name}' is burning.");
+                Assert.Greater(part.particleCount, 0, $"'{part.name}' has particles up.");
+            }
+
+            foreach (MeshRenderer sheet in fire.GetComponentsInChildren<MeshRenderer>())
+            {
+                Assert.IsTrue(sheet.enabled && sheet.isVisible || sheet.name == "Heat Haze", $"'{sheet.name}' is drawn.");
+                Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.Off, sheet.shadowCastingMode, $"'{sheet.name}' casts no shadow.");
             }
         }
 
@@ -2940,117 +2989,243 @@ namespace TheSpaceBetween.Tests
             return list;
         }
 
+        // Places in the Central Core, measured in the scene (the hall is Room 3, its floor at y 12).
+        private static readonly Vector3 CoreStandA = new Vector3(84.2f, 12.95f, 0f);      // Under housing A, beside the chamber: the Eye never sees it.
+        private static readonly Vector3 CoreStandB = new Vector3(92.8f, 18.97f, 0f);      // Ring Walk 1's right edge, under housing B.
+        private static readonly Vector3 CoreStandC = new Vector3(105.8f, 25.27f, 0f);     // Ring Walk 2's right edge, beside housing C.
+        private static readonly Vector3 CoreHideLow = new Vector3(90.5f, 16.27f, 0f);     // On the machine base, under Ring Walk 1: never seen.
+        private static readonly Vector3 CoreHideHigh = new Vector3(106f, 16.27f, 0f);     // On the machine base, under Ring Walk 2: never seen.
+        private static readonly Vector3 CoreInTheOpen = new Vector3(82f, 13.1f, 0f);      // The hall floor before the chamber: the sweep finds it.
+
+        private static bool IsMarkingShader(Renderer renderer)
+        {
+            foreach (Material material in renderer.sharedMaterials)
+            {
+                if (material != null && material.shader != null && material.shader.name == "TheSpaceBetween/Silhouette Marking")
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Past the memory's zone, so the flashback is skipped and the puzzle is powered at once.
+        private IEnumerator SkipTheCoreMemory(CoreFlashback memory)
+        {
+            Teleport(CoreHideLow);
+            yield return WaitRealUntil(() => memory.Finished, 3f);
+            Assert.IsTrue(memory.Finished && !memory.Played, $"Arriving past the chamber skips the memory. Stage {memory.Stage}");
+        }
+
         [UnityTest]
-        public IEnumerator Level06_DisplacingTheThreeAnchors_UnderTheEyesSweep_FadesEachFigure_ShutsTheCoreDown_ThenTheExitOpens()
+        public IEnumerator Level06_TheMemoryAtTheChamberGlass_PlaysOnceWithinTwentySeconds_ThenThePresentIsRestored()
+        {
+            yield return Load(Level06);
+            CoreFlashback memory = Object.FindAnyObjectByType<CoreFlashback>(FindObjectsInactive.Include);
+            SecurityCamera eye = Object.FindAnyObjectByType<SecurityCamera>(FindObjectsInactive.Include);
+            List<CradleShutter> shutters = SortedByX<CradleShutter>();
+            SwapFeedback feedback = player.GetComponentInChildren<SwapFeedback>(true);
+            Assert.NotNull(memory, "The Central Core has its memory.");
+            Assert.IsFalse(memory.MemoryState.activeSelf, "The past is hidden before the memory.");
+            Assert.IsFalse(eye.IsPowered, "The Core Eye sleeps until after the memory.");
+            foreach (CradleShutter shutter in shutters)
+            {
+                Assert.IsFalse(shutter.IsPowered, $"'{shutter.name}' is not powered yet.");
+            }
+
+            Assert.AreEqual(0f, memory.MemoryWeight, 0.001f, "No memory grading before it plays.");
+            Assert.LessOrEqual(memory.MaxSeconds, 20f, "The memory can never run past twenty seconds.");
+
+            // Walking up to the chamber glass starts it.
+            Teleport(CoreStandA);
+            yield return WaitRealUntil(() => memory.IsPlaying, 3f);
+            Assert.IsTrue(memory.IsPlaying, $"At the chamber, the memory begins. Stage {memory.Stage}");
+            Assert.IsTrue(FacilityUI.Current.IsCutscene, "Control is taken for the memory.");
+
+            yield return WaitRealUntil(() => memory.InMemory && memory.MemoryWeight > 0.95f, 6f);
+            Assert.IsTrue(memory.InMemory, $"The present gives way to the past. Stage {memory.Stage}");
+            Assert.IsTrue(memory.MemoryState.activeInHierarchy, "The past state is shown.");
+            Assert.Greater(memory.MemoryWeight, 0.95f, "The memory grading is fully on.");
+            Assert.NotNull(memory.Figure, "A figure stands in the chamber.");
+            bool marked = false;
+            foreach (Renderer renderer in memory.Figure.GetComponentsInChildren<Renderer>(true))
+            {
+                marked |= IsMarkingShader(renderer);
+            }
+
+            Assert.IsTrue(marked, "The figure is a silhouette that shows only the ochre marking.");
+            yield return WaitRealUntil(() => memory.Figure.Weight > 0.9f, 3f);
+            Assert.Greater(memory.Figure.Weight, 0.9f, "The figure's hand rises to the glass.");
+            yield return WaitRealUntil(() => memory.PlayerReach != null && memory.PlayerReach.Weight > 0.9f, 4f);
+            Assert.NotNull(memory.PlayerReach, "The protagonist reaches back.");
+            Assert.Greater(memory.PlayerReach.Weight, 0.9f, "The protagonist's hand meets it.");
+
+            yield return WaitRealUntil(() => memory.ExperimentSwapped, 8f);
+            Assert.IsTrue(memory.ExperimentSwapped, $"The past experiment swaps its subject with the mass. Stage {memory.Stage}");
+
+            yield return WaitRealUntil(() => memory.Finished, 15f);
+            Assert.IsTrue(memory.Finished && memory.Played, $"The memory ends. Stage {memory.Stage}");
+            Assert.IsFalse(memory.CutShort, "It ends by itself, not by the time limit.");
+            Assert.LessOrEqual(memory.Elapsed, 20f, "From takeover to full control within twenty seconds.");
+            Debug.Log($"[L06 memory] {memory.Elapsed:F2} s from takeover to control.");
+
+            // The present, exactly as it was.
+            Assert.IsFalse(memory.MemoryState.activeSelf, "The past is hidden again.");
+            Assert.AreEqual(0f, memory.MemoryWeight, 0.001f, "The grading is gone.");
+            Assert.IsFalse(FacilityUI.Current.IsCutscene, "The cutscene is over.");
+            Assert.IsTrue(player.enabled && !player.ControlLocked, "Control is back.");
+            if (feedback != null)
+            {
+                Assert.IsTrue(feedback.enabled, "The player's swap effect works again.");
+            }
+
+            Assert.IsTrue(eye.IsPowered, "The Core Eye wakes after the memory.");
+            foreach (CradleShutter shutter in shutters)
+            {
+                Assert.IsTrue(shutter.IsPowered, $"'{shutter.name}' is powered after the memory.");
+            }
+
+            // Once per load: back at the glass, nothing plays again.
+            Teleport(CoreStandA + Vector3.right * 0.6f);
+            yield return WaitReal(1f);
+            Assert.IsFalse(memory.IsPlaying, "The memory plays only once.");
+            Assert.IsFalse(FacilityUI.Current.IsCutscene);
+        }
+
+        [UnityTest]
+        public IEnumerator Level06_TheMemory_IsSkippedWhenThePlayerIsAlreadyPast_AndPutsThePresentBackIfCutShort()
+        {
+            yield return Load(Level06);
+            CoreFlashback memory = Object.FindAnyObjectByType<CoreFlashback>(FindObjectsInactive.Include);
+            SecurityCamera eye = Object.FindAnyObjectByType<SecurityCamera>(FindObjectsInactive.Include);
+            yield return SkipTheCoreMemory(memory);
+            Assert.IsTrue(eye.IsPowered, "Skipping the memory still wakes the Core Eye.");
+            Assert.IsFalse(memory.MemoryState.activeSelf);
+            Teleport(CoreStandA);
+            yield return WaitReal(1f);
+            Assert.IsFalse(memory.IsPlaying, "Back at the glass after skipping it, the memory does not play.");
+
+            // A fresh load, the memory interrupted halfway (its object switched off): the present comes back at once.
+            yield return Load(Level06);
+            memory = Object.FindAnyObjectByType<CoreFlashback>(FindObjectsInactive.Include);
+            eye = Object.FindAnyObjectByType<SecurityCamera>(FindObjectsInactive.Include);
+            SwapFeedback feedback = player.GetComponentInChildren<SwapFeedback>(true);
+            Teleport(CoreStandA);
+            yield return WaitRealUntil(() => memory.InMemory, 8f);
+            Assert.IsTrue(memory.InMemory, $"The memory is under way. Stage {memory.Stage}");
+            memory.enabled = false;
+            yield return null;
+            Assert.IsFalse(memory.MemoryState.activeSelf, "Cut short, the past is hidden.");
+            Assert.AreEqual(0f, memory.MemoryWeight, 0.001f, "Cut short, the grading is gone.");
+            Assert.IsFalse(FacilityUI.Current.IsCutscene, "Cut short, the cutscene ends.");
+            if (feedback != null)
+            {
+                Assert.IsTrue(feedback.enabled, "Cut short, the player's swap effect is back.");
+            }
+
+            Assert.IsTrue(eye.IsPowered, "Cut short, the puzzle is still powered.");
+            yield return WaitRealUntil(() => player.enabled && !player.ControlLocked, 2f);
+            Assert.IsTrue(player.enabled && !player.ControlLocked, "Cut short, control is back.");
+        }
+
+        [UnityTest]
+        public IEnumerator Level06_ClimbingTheMachine_DisplacingEachHousing_StepsTheCoreDown_ThenItStopsAndTheExitOpens()
         {
             yield return Load(Level06);
             ShowAllRooms();
+            CoreFlashback memory = Object.FindAnyObjectByType<CoreFlashback>(FindObjectsInactive.Include);
             CoreShutdown core = Object.FindAnyObjectByType<CoreShutdown>(FindObjectsInactive.Include);
             SecurityCamera eye = Object.FindAnyObjectByType<SecurityCamera>(FindObjectsInactive.Include);
             Assert.AreEqual(3, core.AnchorCount);
             AccessDoor door = ExitDoorOf(core);
-            Assert.AreEqual(AccessDoor.DoorState.Closed, door.State, "The chamber is sealed while the core runs.");
+            Assert.AreEqual(AccessDoor.DoorState.Closed, door.State, "The way on is sealed while the core runs.");
             List<CoreAnchor> anchors = SortedByX<CoreAnchor>();
             List<CradleShutter> shutters = SortedByX<CradleShutter>();
-            List<ObservedFigure> figures = SortedByX<ObservedFigure>();
             Assert.AreEqual(3, shutters.Count, "A shutter over every cradle.");
-            Assert.AreEqual(3, figures.Count, "A figure in every anchor.");
-            Vector3 origin = core.GetComponentInParent<GeneratedRoom>(true).transform.position;
+            yield return SkipTheCoreMemory(memory);
+            ShowAllRooms();
 
-            // A: through the floor-to-ceiling glass. B: from the floor up onto the plinth. C: from under the hood at the lift top.
-            Vector3[] standAt = { origin + new Vector3(12.8f, 1.1f, 0f), origin + new Vector3(24.5f, 1.1f, 0f), origin + new Vector3(51.4f, 11.1f, 0f) };
-            // Between swaps the player waits out of the eye's sight: under the two gantries, then under the hood at the lift top.
-            Vector3[] hideAt = { new Vector3(70f, 13.1f, 0f), new Vector3(83.5f, 13.1f, 0f), new Vector3(113f, 23.1f, 0f) };
+            Vector3[] standAt = { CoreStandA, CoreStandB, CoreStandC };
+            Vector3[] hideAt = { CoreHideLow, CoreHideLow, CoreHideHigh };
+            float lastDrive = core.MachineDrive;
+            int lastDark = core.StripsDark;
+            Assert.AreEqual(1f, lastDrive, 0.01f, "The machine runs at full speed to begin with.");
             for (int i = 0; i < 3; i++)
             {
-                Assert.AreSame(anchors[i], figures[i].Anchor, $"Figure {i + 1} belongs to anchor {i + 1}.");
                 Teleport(hideAt[i]);
                 yield return WaitForTheEyeToPass(eye, standAt[i]);
                 yield return WaitRealUntil(() => !eye.IsAlarmed && shutters[i].IsOpen, 5f);
                 Assert.IsFalse(eye.IsAlarmed, $"Waiting under cover {i + 1}, the player is not seen.");
                 Teleport(standAt[i]);
                 yield return WaitReal(0.4f);
-                Assert.IsTrue(shutters[i].IsOpen, $"Shutter {i + 1} is open while the eye looks elsewhere.");
+                Assert.IsTrue(shutters[i].IsOpen, $"Shutter {i + 1} is open while the Eye looks elsewhere.");
                 yield return SwapWith(anchors[i].Anchor);
-                Assert.AreEqual(SwapRejection.None, ability.LastResult, $"Anchor {i + 1} can be swapped from where it is approached. At {player.transform.position}");
+                Assert.AreEqual(SwapRejection.None, ability.LastResult, $"Housing {i + 1} can be swapped from where it is reached. At {player.transform.position}");
                 yield return WaitReal(0.2f);
-                Assert.IsTrue(anchors[i].Released, $"Swapping anchor {i + 1} out of its cradle displaces it. Anchor at {anchors[i].Anchor.Center}");
+                Assert.IsTrue(anchors[i].Released, $"Swapping housing {i + 1} out of its cradle displaces it. Anchor at {anchors[i].Anchor.Center}");
                 if (i < 2)
                 {
-                    Assert.AreEqual("Running", core.Stage, "The core keeps running until every anchor is out.");
-                    Assert.AreEqual(AccessDoor.DoorState.Closed, door.State);
-                    // Never looked at through the point, the figure shows itself as its anchor goes, then fades.
-                    yield return WaitRealUntil(() => figures[i].Reveal > 0.3f, 2f);
-                    Assert.Greater(figures[i].Reveal, 0.3f, $"Figure {i + 1} appears as its anchor is displaced.");
-                    yield return WaitRealUntil(() => figures[i].Presence < 1f, 3f);
-                    Assert.Less(figures[i].Presence, 1f, $"Figure {i + 1} begins to fade.");
-                    Assert.AreEqual(1f, figures[i + 1].Presence, $"Figure {i + 2} has not begun to fade.");
+                    yield return WaitRealUntil(() => core.StepsShown == i + 1 && core.Stage == "Running", 4f);
+                    Assert.AreEqual(i + 1, core.StepsShown, $"Housing {i + 1} takes the core a step down.");
+                    Assert.AreEqual(AccessDoor.DoorState.Closed, door.State, "The way on stays sealed until the last housing.");
+                    yield return WaitReal(0.8f);
+                    Assert.Less(core.MachineDrive, lastDrive - 0.1f, $"The machine slows after housing {i + 1}.");
+                    Assert.Greater(core.StripsDark, lastDark, $"More of the core's strips go dark after housing {i + 1}.");
+                    lastDrive = core.MachineDrive;
+                    lastDark = core.StripsDark;
                 }
             }
 
+            CharacterFacing facing = player.GetComponentInChildren<CharacterFacing>();
             yield return WaitRealUntil(() => core.Stage != "Running", 2f);
             Assert.IsTrue(FacilityUI.Current.IsCutscene && GameplayHold.Active, "Control is held while the core goes down.");
-            Assert.IsFalse(eye.IsPowered, "The core's eye goes dark with it.");
-            yield return WaitRealUntil(() => core.IsDown, 10f);
+            Assert.IsFalse(eye.IsPowered, "The Core Eye goes dark with it.");
+            yield return WaitRealUntil(() => core.Stage == "Emergency", 10f);
+            yield return WaitReal(0.5f);
+            Assert.AreEqual("Emergency", core.Stage, "The shutdown ends on the emergency lights.");
+            Assert.IsTrue(facing.IsHeld && facing.TargetSign > 0f, "The protagonist is turned toward the exit, and held there.");
+            Assert.AreEqual(90f, Mathf.DeltaAngle(0f, facing.transform.localEulerAngles.y), 5f, "The model faces along +X, toward the exit.");
+            yield return WaitRealUntil(() => core.IsDown, 12f);
             Assert.IsTrue(core.IsDown, $"The shutdown finishes. Stage {core.Stage}");
+            Assert.AreEqual(0f, core.MachineDrive, 0.01f, "The machine has stopped.");
+            Assert.IsFalse(facing.IsHeld, "With control back, facing follows the player again.");
             yield return WaitRealUntil(() => door.State == AccessDoor.DoorState.Open, 4f);
             Assert.AreEqual(AccessDoor.DoorState.Open, door.State, "The sealed exit opens.");
             Assert.IsFalse(GameplayHold.Active, "Control comes back.");
             Assert.IsFalse(FacilityUI.Current.IsCutscene);
-            foreach (ObservedFigure figure in figures)
-            {
-                Assert.IsTrue(figure.Gone, $"'{figure.name}' is gone with its anchor.");
-            }
+
+            // Through the door into the emergency-lit shaft: the Ascent follows, with no loading line.
+            LevelExit exit = Object.FindAnyObjectByType<LevelExit>(FindObjectsInactive.Include);
+            Assert.AreEqual(Level07, exit.NextScene);
+            Assert.AreEqual("", exit.LoadingMessage, "No words between the core and the Ascent.");
+            Teleport(new Vector3(door.transform.position.x - 3f, 12.97f, 0f));
+            yield return WaitReal(0.3f);
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => exit.Used, 6f);
+            yield return ReleaseAll();
+            Assert.IsTrue(exit.Used, "Walking through the open door reaches the way out.");
+            yield return WaitRealUntil(() => FacilityUI.Current.LoadingVisible, 2f);
+            Assert.IsTrue(FacilityUI.Current.LoadingVisible, "The loading screen comes up.");
+            Assert.AreEqual("", FacilityUI.Current.LoadingMessage, "The loading screen is blank.");
+            yield return WaitRealUntil(() => SceneManager.GetActiveScene().name == Level07, 15f);
+            yield return WaitRealUntil(() => FacilityUI.Current != null && !FacilityUI.Current.LoadingVisible, 6f);
+            Assert.AreEqual(Level07, SceneManager.GetActiveScene().name, "The Ascent loads.");
+            Assert.IsFalse(GameplayHold.Active, "The Ascent starts with control.");
         }
 
         [UnityTest]
-        public IEnumerator Level06_TheObservationPoint_RevealsAFigureInEachAnchor_ThatStaysAfterLooking()
+        public IEnumerator Level06_TheCoreEye_SweepsTheHall_BeingSeenShuttersTheHousings_HidingOpensThemAgain()
         {
             yield return Load(Level06);
             ShowAllRooms();
-            ObservationPoint point = Object.FindAnyObjectByType<ObservationPoint>(FindObjectsInactive.Include);
-            List<ObservedFigure> figures = SortedByX<ObservedFigure>();
-            Assert.AreEqual(3, figures.Count);
-            foreach (ObservedFigure figure in figures)
-            {
-                Assert.AreEqual(0f, figure.Visibility, $"'{figure.name}' is not there before the player looks.");
-            }
-
-            Teleport(point.transform.position + new Vector3(0.3f, 0.1f, 0f));
-            yield return WaitReal(0.5f);
-            yield return Tap(keyboard.eKey);
-            yield return WaitRealUntil(() => point.IsObserving, 2f);
-            Assert.IsTrue(point.IsObserving, "The point at the chamber's entrance looks over the core.");
-            yield return WaitReal(2.2f);
-            foreach (ObservedFigure figure in figures)
-            {
-                Assert.AreEqual(1f, figure.Visibility, 0.001f, $"Seen through the point, '{figure.name}' stands in its anchor.");
-            }
-
-            yield return Tap(keyboard.eKey);
-            yield return WaitRealUntil(() => !point.IsObserving && player.enabled && !player.ControlLocked, 4f);
-            Assert.IsFalse(point.IsObserving);
-            yield return WaitReal(1f);
-            foreach (ObservedFigure figure in figures)
-            {
-                Assert.AreEqual(1f, figure.Visibility, 0.001f, $"'{figure.name}' is still there after looking away.");
-            }
-        }
-
-        [UnityTest]
-        public IEnumerator Level06_TheCoreEye_SweepsTheChamber_BeingSeenShuttersTheAnchorsAndHaltsTheLift_HidingOpensThemAgain()
-        {
-            yield return Load(Level06);
-            ShowAllRooms();
+            CoreFlashback memory = Object.FindAnyObjectByType<CoreFlashback>(FindObjectsInactive.Include);
             SecurityCamera eye = Object.FindAnyObjectByType<SecurityCamera>(FindObjectsInactive.Include);
             List<CoreAnchor> anchors = SortedByX<CoreAnchor>();
             List<CradleShutter> shutters = SortedByX<CradleShutter>();
-            MovingPlatform lift = Object.FindAnyObjectByType<MovingPlatform>(FindObjectsInactive.Include);
-            Vector3 swapA = new Vector3(76f, 13.1f, 0f);
-            Vector3 underCover = new Vector3(70f, 13.1f, 0f);
+            yield return SkipTheCoreMemory(memory);
 
-            // Under the first gantry, a whole sweep passes without the eye finding the player.
-            Teleport(underCover);
+            // On the machine base under Ring Walk 1, a whole sweep passes without the Eye finding the player.
             bool alarmed = false;
             float least = 0f, most = 0f;
             float started = Time.realtimeSinceStartup;
@@ -3062,15 +3237,15 @@ namespace TheSpaceBetween.Tests
                 yield return null;
             }
 
-            Assert.Greater(most - least, 80f, "The eye sweeps the chamber from side to side.");
-            Assert.IsFalse(alarmed, "Under the gantry the sweep never finds the player.");
+            Assert.Greater(most - least, 80f, "The Eye sweeps the hall from side to side.");
+            Assert.IsFalse(alarmed, "Under the ring walk the sweep never finds the player.");
             foreach (CradleShutter shutter in shutters)
             {
                 Assert.IsTrue(shutter.IsOpen, $"'{shutter.name}' stays open.");
             }
 
-            // Out in the open, the sweep finds the player: every cradle shutters and the lift halts.
-            Teleport(swapA);
+            // Out in the open, the sweep finds the player and every cradle shutters.
+            Teleport(CoreInTheOpen);
             yield return WaitRealUntil(() => eye.IsAlarmed, 13f);
             Assert.IsTrue(eye.IsAlarmed, "In the open, the sweep finds the player.");
             yield return WaitReal(0.5f);
@@ -3079,22 +3254,21 @@ namespace TheSpaceBetween.Tests
                 Assert.IsTrue(shutter.IsShut, $"'{shutter.name}' drops shut.");
             }
 
-            Assert.IsTrue(lift.IsLockedDown, "The lift is held while the alarm is on.");
+            Assert.IsFalse(anchors[0].Anchor.CanSwap, "A shut cradle locks its housing, even from below.");
             yield return SwapWith(anchors[0].Anchor);
             Assert.AreNotEqual(SwapRejection.None, ability.LastResult, "A shut cradle cannot be swapped with.");
             Assert.IsFalse(anchors[0].Released);
 
-            // Back under cover: the eye lets go and the shutters rise.
-            Teleport(underCover);
+            // Back under cover: the Eye lets go and the shutters rise.
+            Teleport(CoreHideLow);
             yield return WaitRealUntil(() => !eye.IsAlarmed, 5f);
             Assert.IsFalse(eye.IsAlarmed, "Out of view, the alarm ends.");
             yield return WaitRealUntil(() => shutters.TrueForAll(s => s.IsOpen), 3f);
             foreach (CradleShutter shutter in shutters)
             {
                 Assert.IsTrue(shutter.IsOpen, $"'{shutter.name}' rises open again.");
+                Assert.IsTrue(shutter.Anchor.Anchor.CanSwap, $"'{shutter.name}' unlocks its housing.");
             }
-
-            Assert.IsFalse(lift.IsLockedDown, "The lift is free again.");
         }
 
         //==================== LEVEL 7 =====================

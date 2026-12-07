@@ -223,6 +223,9 @@ namespace TheSpaceBetween
         /// <summary>Whether the displacement silhouettes are showing right now.</summary>
         public bool IsDisplacing => displacement != null && displacement.IsPlaying;
 
+        /// <summary>The look of the displacement silhouettes, so a scripted moment can draw the very same cyan split.</summary>
+        internal DisplacementRenderer.Look DisplacementLook => SilhouetteLook();
+
         /// <summary>The runtime line that draws the aim. Null outside Play mode.</summary>
         public LineRenderer AimLine => aimLine != null ? aimLine.Line : null;
 

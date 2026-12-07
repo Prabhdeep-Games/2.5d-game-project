@@ -6,7 +6,9 @@ namespace TheSpaceBetween
     /// A shutter over one of the Central Core's anchor cradles. It is a mechanism: open while active, it drops shut while
     /// a security camera holds it in lockdown (or while it is unpowered), so a swap cannot reach the housing inside, and
     /// rises again once the camera lets go. Its panels are solid, on the Default layer, so they block the swap's line of
-    /// sight. Once its anchor is displaced it stays open: there is nothing left to guard.
+    /// sight. While shut it also locks the housing (Can Swap off), because in the Central Core's climb every housing is
+    /// reached from below, through the cradle's open floor, where the panels do not reach. Once its anchor is displaced it
+    /// stays open: there is nothing left to guard.
     /// </summary>
     public sealed class CradleShutter : Mechanism
     {
@@ -96,6 +98,11 @@ namespace TheSpaceBetween
                 {
                     c.enabled = solid;
                 }
+            }
+
+            if (anchor != null && anchor.Anchor != null)
+            {
+                anchor.Anchor.CanSwap = !solid;
             }
         }
     }

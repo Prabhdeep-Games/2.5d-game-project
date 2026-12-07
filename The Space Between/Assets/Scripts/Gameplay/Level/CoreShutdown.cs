@@ -6,9 +6,12 @@ using UnityEngine;
 namespace TheSpaceBetween
 {
     /// <summary>
-    /// The Central Core going down, once every anchor is displaced. A short camera-only sequence (about six seconds):
-    /// control is held, the view settles on the core, its lights fail one by one, the room drops to emergency light,
-    /// and the sealed exit opens. No dialogue and no animation of the protagonist.
+    /// The Central Core going down, one anchor at a time. Each released anchor is a step down: its share of the core's
+    /// light strips goes dark, the machine slows by a share and the room lights sag a step, so the player sees the
+    /// machine lose its hold as they work. Once every anchor is displaced, a short camera-only sequence (about six
+    /// seconds): control is held, the view settles on the core, the last strips fail, the machine winds down to a stop,
+    /// the room drops to emergency light and the sealed exit opens; the protagonist is left facing it. A consequence of
+    /// the puzzle, not an explosion. No dialogue.
     /// </summary>
     public sealed class CoreShutdown : MonoBehaviour
     {
@@ -29,6 +32,28 @@ namespace TheSpaceBetween
         [Tooltip("The core's own light strips, switched off one after another.")]
         [SerializeField] private List<Renderer> coreLights = new List<Renderer>();
 
+        [Tooltip("The machine's moving parts: each released anchor slows them by a share, the last one stops them.")]
+        [SerializeField] private List<MachineMotion> machine = new List<MachineMotion>();
+
+        [Tooltip("The protagonist, turned to face the exit at the end. Found in the scene when left empty.")]
+        [SerializeField] private PlaceholderPlayerController player;
+
+        [Tooltip("The exit the protagonist faces once the core is down.")]
+        [SerializeField] private Transform exitPoint;
+
+        [Tooltip("Real seconds each anchor's step down takes (strips, machine and lights).")]
+        [SerializeField, Min(0.1f)] private float stepSeconds = 1.4f;
+
+        [Header("Sound (silent until clips are supplied)")]
+        [SerializeField] private AudioSource audioSource;
+
+        [Tooltip("Played as each anchor's step down begins.")]
+        [SerializeField] private AudioClip stepClip;
+
+        [Tooltip("Played as the core finally goes down.")]
+        [SerializeField] private AudioClip shutdownClip;
+
+        [Header("Lights")]
         [Tooltip("Room lights that fade down to the given fraction.")]
         [SerializeField] private List<Light> roomLights = new List<Light>();
 
@@ -53,6 +78,10 @@ namespace TheSpaceBetween
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
         private bool started;
+        private int stepsShown;
+        private float[] lightStart;
+        private float[] driveStart;
+        private Coroutine stepping;
 
         public string Stage => stage;
 
@@ -77,6 +106,34 @@ namespace TheSpaceBetween
 
         public int AnchorCount => anchors.Count;
 
+        /// <summary>How many anchors' steps down have been shown (the last anchor's is the shutdown itself).</summary>
+        public int StepsShown => stepsShown;
+
+        /// <summary>The machine's speed now, as a fraction of its speed at the start (1 running, 0 stopped).</summary>
+        public float MachineDrive
+        {
+            get
+            {
+                if (driveStart == null)
+                {
+                    return 1f;
+                }
+
+                for (int i = 0; i < machine.Count; i++)
+                {
+                    if (machine[i] != null && driveStart[i] > 0f)
+                    {
+                        return machine[i].Drive / driveStart[i];
+                    }
+                }
+
+                return 1f;
+            }
+        }
+
+        /// <summary>How many of the core's light strips are dark.</summary>
+        public int StripsDark { get; private set; }
+
         private void Awake()
         {
             if (coreView != null)
@@ -88,11 +145,48 @@ namespace TheSpaceBetween
             {
                 emergencyLights.SetActive(false);
             }
+
+            if (player == null)
+            {
+                player = FindAnyObjectByType<PlaceholderPlayerController>();
+            }
+        }
+
+        private void Start()
+        {
+            // Measured once the scene is set up, so every step is a share of the room as it was built.
+            lightStart = new float[roomLights.Count];
+            for (int i = 0; i < roomLights.Count; i++)
+            {
+                lightStart[i] = roomLights[i] != null ? roomLights[i].intensity : 0f;
+            }
+
+            driveStart = new float[machine.Count];
+            for (int i = 0; i < machine.Count; i++)
+            {
+                driveStart[i] = machine[i] != null ? machine[i].Drive : 0f;
+            }
         }
 
         private void Update()
         {
-            if (started || anchors.Count == 0 || Displaced < anchors.Count)
+            if (started || anchors.Count == 0)
+            {
+                return;
+            }
+
+            int displaced = Displaced;
+            if (displaced < anchors.Count)
+            {
+                if (displaced > stepsShown && stepping == null)
+                {
+                    stepping = StartCoroutine(Step(++stepsShown));
+                }
+
+                return;
+            }
+
+            if (stepping != null)
             {
                 return;
             }
@@ -131,13 +225,23 @@ namespace TheSpaceBetween
             }
 
             stage = "Failing";
+            Play(shutdownClip);
             var start = new float[roomLights.Count];
             for (int i = 0; i < roomLights.Count; i++)
             {
                 start[i] = roomLights[i] != null ? roomLights[i].intensity : 0f;
             }
 
-            int switchedOff = 0;
+            float[] fullLight = lightStart ?? start;
+            for (int i = 0; i < machine.Count; i++)
+            {
+                if (machine[i] != null)
+                {
+                    machine[i].SetDrive(0f, failSeconds * 1.4f);
+                }
+            }
+
+            int firstLit = StripsDark;
             float began = Time.unscaledTime;
             while (Time.unscaledTime - began < failSeconds)
             {
@@ -146,23 +250,16 @@ namespace TheSpaceBetween
                 {
                     if (roomLights[i] != null)
                     {
-                        roomLights[i].intensity = Mathf.Lerp(start[i], start[i] * remainingLight, t);
+                        roomLights[i].intensity = Mathf.Lerp(start[i], fullLight[i] * remainingLight, t);
                     }
                 }
 
-                int due = Mathf.FloorToInt(t * (coreLights.Count + 1));
-                while (switchedOff < due && switchedOff < coreLights.Count)
-                {
-                    SwitchOff(coreLights[switchedOff++]);
-                }
-
+                int due = firstLit + Mathf.FloorToInt(t * (coreLights.Count - firstLit + 1));
+                SwitchOffUpTo(due);
                 yield return null;
             }
 
-            while (switchedOff < coreLights.Count)
-            {
-                SwitchOff(coreLights[switchedOff++]);
-            }
+            SwitchOffUpTo(coreLights.Count);
 
             if (emergencyLights != null)
             {
@@ -178,6 +275,7 @@ namespace TheSpaceBetween
             }
 
             stage = "Emergency";
+            FaceExit();
             yield return new WaitForSecondsRealtime(holdSeconds);
             if (coreView != null)
             {
@@ -189,7 +287,101 @@ namespace TheSpaceBetween
                 ui.SetCutscene(false);
             }
 
+            ReleaseFacing();
             stage = "Down";
+        }
+
+        // One anchor's step down: its share of the strips goes dark, the machine slows a share and the lights sag a step.
+        private IEnumerator Step(int step)
+        {
+            int count = anchors.Count;
+            stage = $"Step {step} of {count}";
+            Play(stepClip);
+            float share = (float)step / count;
+            for (int i = 0; i < machine.Count; i++)
+            {
+                if (machine[i] != null)
+                {
+                    machine[i].SetDrive(driveStart[i] * (1f - share), stepSeconds * 1.5f);
+                }
+            }
+
+            var from = new float[roomLights.Count];
+            for (int i = 0; i < roomLights.Count; i++)
+            {
+                from[i] = roomLights[i] != null ? roomLights[i].intensity : 0f;
+            }
+
+            // The lights keep their last step for the shutdown itself, so it still has somewhere to fall to.
+            float lightShare = Mathf.Lerp(1f, remainingLight, (float)step / (count + 1));
+            int stripsDue = Mathf.FloorToInt(coreLights.Count * share);
+            int firstDark = StripsDark;
+            float began = Time.unscaledTime;
+            while (Time.unscaledTime - began < stepSeconds)
+            {
+                float t = (Time.unscaledTime - began) / stepSeconds;
+                for (int i = 0; i < roomLights.Count; i++)
+                {
+                    if (roomLights[i] != null)
+                    {
+                        roomLights[i].intensity = Mathf.Lerp(from[i], lightStart[i] * lightShare, Mathf.SmoothStep(0f, 1f, t));
+                    }
+                }
+
+                SwitchOffUpTo(firstDark + Mathf.FloorToInt(t * (stripsDue - firstDark + 1)));
+                yield return null;
+            }
+
+            SwitchOffUpTo(stripsDue);
+            stage = "Running";
+            stepping = null;
+        }
+
+        // Strips go dark from the bottom of the list up, never relit.
+        private void SwitchOffUpTo(int count)
+        {
+            count = Mathf.Min(count, coreLights.Count);
+            while (StripsDark < count)
+            {
+                SwitchOff(coreLights[StripsDark++]);
+            }
+        }
+
+        private void OnDisable()
+        {
+            ReleaseFacing();
+        }
+
+        private void ReleaseFacing()
+        {
+            CharacterFacing facing = player != null ? player.GetComponentInChildren<CharacterFacing>() : null;
+            if (facing != null && facing.IsHeld)
+            {
+                facing.Release();
+            }
+        }
+
+        // Held, not only snapped: standing still, the character would otherwise turn back to whatever it last aimed at.
+        private void FaceExit()
+        {
+            if (player == null || exitPoint == null)
+            {
+                return;
+            }
+
+            CharacterFacing facing = player.GetComponentInChildren<CharacterFacing>();
+            if (facing != null)
+            {
+                facing.Hold(exitPoint.position.x - player.transform.position.x);
+            }
+        }
+
+        private void Play(AudioClip clip)
+        {
+            if (audioSource != null && clip != null)
+            {
+                audioSource.PlayOneShot(clip);
+            }
         }
 
         private static void SwitchOff(Renderer strip)

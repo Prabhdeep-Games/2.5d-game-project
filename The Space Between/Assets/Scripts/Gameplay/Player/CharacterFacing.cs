@@ -40,6 +40,7 @@ namespace TheSpaceBetween
         [ReadOnly, SerializeField] private float targetSign = 1f;
 
         private float yaw = FacingRightYaw;
+        private float heldSign;
 
         /// <summary>The way the character is turning toward: +1 is along +X, -1 is along -X.</summary>
         public float TargetSign => targetSign;
@@ -51,6 +52,24 @@ namespace TheSpaceBetween
             yaw = targetSign > 0f ? FacingRightYaw : FacingLeftYaw;
             transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
         }
+
+        /// <summary>
+        /// Faces the character one way at once and keeps it there, whatever it moves or aims at, until Release: for a
+        /// cutscene that ends on a pose (the Central Core shutdown turning the protagonist toward the exit).
+        /// </summary>
+        public void Hold(float sign)
+        {
+            SnapTo(sign);
+            heldSign = targetSign;
+        }
+
+        /// <summary>Lets the character turn with its movement and aim again.</summary>
+        public void Release()
+        {
+            heldSign = 0f;
+        }
+
+        public bool IsHeld => heldSign != 0f;
 
         //==================== LIFECYCLE =====================
         private void Awake()
@@ -83,6 +102,11 @@ namespace TheSpaceBetween
 
         private float ChooseSign()
         {
+            if (heldSign != 0f)
+            {
+                return heldSign;
+            }
+
             bool standingStill = movement.IsGrounded && !movement.IsSliding && movement.Speed <= standingStillSpeed;
             Swappable target = swapAbility != null ? swapAbility.FocusTarget : null;
 
