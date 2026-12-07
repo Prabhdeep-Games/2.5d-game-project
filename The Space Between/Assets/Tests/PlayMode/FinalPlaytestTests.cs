@@ -100,7 +100,7 @@ namespace TheSpaceBetween.Tests
         //==================== HELPERS =====================
         private IEnumerator LoadScene()
         {
-            yield return SceneManager.LoadSceneAsync(SceneName, LoadSceneMode.Single);
+            yield return TestScenes.Load(SceneName);
             yield return null;
             GatherReferences();
             yield return WaitSeconds(0.5f);
@@ -740,11 +740,16 @@ namespace TheSpaceBetween.Tests
             ui.StepSetting("VSync", 1);
             Assert.AreEqual(vSync ? 1 : 0, QualitySettings.vSyncCount);
 
+            // Steps snap to 0.05, so a volume set between steps (a slider drag) does not come back exactly; the player's own
+            // setting is put back afterwards either way.
             float master = GameSettings.Master;
             ui.StepSetting("Master Volume", -1);
-            Assert.AreEqual(Mathf.Round((master - 0.05f) / 0.05f) * 0.05f, AudioListener.volume, 0.001f, "Master volume is the AudioListener volume.");
+            float down = Mathf.Round((master - 0.05f) / 0.05f) * 0.05f;
+            Assert.AreEqual(down, AudioListener.volume, 0.001f, "Master volume is the AudioListener volume.");
             ui.StepSetting("Master Volume", 1);
-            Assert.AreEqual(master, AudioListener.volume, 0.001f);
+            Assert.AreEqual(Mathf.Round((down + 0.05f) / 0.05f) * 0.05f, AudioListener.volume, 0.001f, "A step up raises it again.");
+            GameSettings.Master = master;
+            GameSettings.Save();
 
             yield return Tap(keyboard.escapeKey);
             Assert.AreEqual("Pause", ui.TopScreen, "Escape goes back to the pause menu.");

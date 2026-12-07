@@ -102,6 +102,15 @@ namespace TheSpaceBetween
                 Debug.Log($"[{nameof(PlaytestSession)}] Session restarted.", this);
             }
 
+#if UNITY_EDITOR
+            // A scene outside the active build profile (a test scene, or a level not in the build yet) cannot be loaded by
+            // name in the Editor's Play Mode, so it is reloaded from its asset instead.
+            if (!Application.CanStreamedLevelBeLoaded(gameObject.scene.name))
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(gameObject.scene.path, new LoadSceneParameters(LoadSceneMode.Single));
+                return;
+            }
+#endif
             SceneManager.LoadScene(gameObject.scene.name);
         }
 

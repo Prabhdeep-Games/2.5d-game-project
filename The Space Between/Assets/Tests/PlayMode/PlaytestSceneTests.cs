@@ -11,8 +11,8 @@ using UnityEngine.TestTools;
 namespace TheSpaceBetween.Tests
 {
     /// <summary>
-    /// Plays Playtest_Full with the real Player, using the keyboard and the mouse as a participant would (W jumps, Space
-    /// swaps toward the mouse pointer, Shift runs), and checks that
+    /// Plays Playtest_Full with the real Player, using the keyboard and the mouse as a participant would (W jumps, the swap
+    /// button, left click, swaps toward the mouse pointer, Shift runs), and checks that
     /// a session can be finished, recovered from and started again. Each test reports its measurements in the pass message.
     /// Whether new players understand the route is not something a test can answer.
     /// The positions below match the scene layout, so moving geometry means updating them here.
@@ -143,9 +143,31 @@ namespace TheSpaceBetween.Tests
         }
 
         //==================== HELPERS =====================
+        // Presses whatever the swap is bound to on the mouse or keyboard (left click since the 21 Nov key change), so the test
+        // follows the Player prefab's binding instead of a fixed key.
+        private ButtonControl SwapButton()
+        {
+            foreach (InputBinding binding in ability.SwapAction.bindings)
+            {
+                string path = binding.effectivePath;
+                if (path == "<Mouse>/leftButton")
+                {
+                    return mouse.leftButton;
+                }
+
+                if (path.StartsWith("<Keyboard>/"))
+                {
+                    return (ButtonControl)keyboard[path.Substring("<Keyboard>/".Length)];
+                }
+            }
+
+            Assert.Fail("The swap has no keyboard or mouse binding.");
+            return null;
+        }
+
         private IEnumerator LoadScene()
         {
-            yield return SceneManager.LoadSceneAsync(SceneName, LoadSceneMode.Single);
+            yield return TestScenes.Load(SceneName);
             yield return null;
             FindSceneObjects();
             yield return WaitForLanding();
@@ -311,7 +333,7 @@ namespace TheSpaceBetween.Tests
                 yield return null;
             }
 
-            yield return Tap(keyboard.spaceKey);
+            yield return Tap(SwapButton());
 
             // Game time stops during a smooth swap, so this waits in real time. The swap itself starts after the arm gesture.
             float start = Time.realtimeSinceStartup;
@@ -454,7 +476,8 @@ namespace TheSpaceBetween.Tests
             yield return null;
             yield return WaitUntil(() => X > PadX - 0.1f, 2f);
             yield return ReleaseAll();
-            yield return WaitSeconds(0.6f);
+            // Since 1 Dec the door turns its handle and waits Rise Delay before it rises, so give it time to open fully.
+            yield return WaitUntil(() => doorB.State == AccessDoor.DoorState.Open, 3f);
             Assert.AreEqual(AccessDoor.DoorState.Open, doorB.State, $"Standing on the pad should open the door. At {player.transform.position}");
             yield return AimAndSwap(housing2);
             Assert.AreEqual(SwapRejection.None, ability.LastResult, $"The second housing should be in range from the pad. At {player.transform.position}");
@@ -822,7 +845,7 @@ namespace TheSpaceBetween.Tests
                 yield return null;
             }
 
-            yield return Tap(keyboard.spaceKey);
+            yield return Tap(SwapButton());
             float gestureEnd = Time.realtimeSinceStartup + 1f;
             while (!ability.IsSwapping && Time.realtimeSinceStartup < gestureEnd)
             {

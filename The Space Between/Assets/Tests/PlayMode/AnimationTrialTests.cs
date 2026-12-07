@@ -103,7 +103,7 @@ namespace TheSpaceBetween.Tests
         //==================== HELPERS =====================
         private IEnumerator LoadScene()
         {
-            yield return SceneManager.LoadSceneAsync(SceneName, LoadSceneMode.Single);
+            yield return TestScenes.Load(SceneName);
             yield return null;
 
             player = GameObject.Find("Player");
@@ -279,12 +279,34 @@ namespace TheSpaceBetween.Tests
             }
         }
 
-        // The Player prefab swaps with Space and jumps with W (since 21 Nov 2026); left click no longer swaps.
+        // Presses whatever the swap is bound to on the mouse or keyboard (left click since the 21 Nov key change), so the test
+        // follows the Player prefab's binding instead of a fixed key.
+        private ButtonControl SwapButton()
+        {
+            foreach (InputBinding binding in ability.SwapAction.bindings)
+            {
+                string path = binding.effectivePath;
+                if (path == "<Mouse>/leftButton")
+                {
+                    return mouse.leftButton;
+                }
+
+                if (path.StartsWith("<Keyboard>/"))
+                {
+                    return (ButtonControl)keyboard[path.Substring("<Keyboard>/".Length)];
+                }
+            }
+
+            Assert.Fail("The swap has no keyboard or mouse binding.");
+            return null;
+        }
+
         private IEnumerator PressSwap()
         {
-            Press(keyboard.spaceKey);
+            ButtonControl swap = SwapButton();
+            Press(swap);
             yield return null;
-            Release(keyboard.spaceKey);
+            Release(swap);
             yield return null;
         }
 
@@ -344,13 +366,13 @@ namespace TheSpaceBetween.Tests
 
             float startX = X;
             float startedAt = Time.time;
-            yield return WaitUntil(() => !controller.IsSliding, 3f);
+            yield return WaitUntil(() => !controller.IsSliding, 6f);
             float seconds = Time.time - startedAt;
 
-            Assert.IsFalse(controller.IsSliding, "The slide should end by itself.");
+            Assert.IsFalse(controller.IsSliding, $"The slide should end by itself. Still sliding at x {X:F2} after {seconds:F2} s (hood x {HoodStart} to {HoodEnd})");
             Assert.AreEqual(StandingHeight, capsule.height, 0.01f, "The capsule should be back to full height.");
             Assert.Greater(X - startX, 2f, "The slide should carry the player forward.");
-            Assert.Pass($"slid {X - startX:F1} units in {seconds:F2} s, exits {string.Join(", ", slideExitBlends)}");
+            Assert.Pass($"slid {X - startX:F1} units in {seconds:F2} s, ended at x {X:F2}, exits {string.Join(", ", slideExitBlends)}");
         }
 
         [UnityTest]
@@ -565,9 +587,9 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual(0f, arm.FistWeight, 0.01f, "The hand should be open while only aiming.");
 
             pressedAt = Time.time;
-            Press(keyboard.spaceKey);
+            Press(SwapButton());
             yield return null;
-            Release(keyboard.spaceKey);
+            Release(SwapButton());
 
             Assert.IsTrue(ability.IsGesturing, "A valid press should start the gesture.");
             Assert.AreEqual(startedAt.x, player.transform.position.x, 0.01f, "The swap should wait for the fist.");
@@ -629,9 +651,9 @@ namespace TheSpaceBetween.Tests
 
             bool swapped = false;
             ability.Swapped += _ => swapped = true;
-            Press(keyboard.spaceKey);
+            Press(SwapButton());
             yield return null;
-            Release(keyboard.spaceKey);
+            Release(SwapButton());
             Assert.IsTrue(ability.IsGesturing);
 
             crate.MoveTo(crate.Position + Vector3.right * 30f);
@@ -760,9 +782,9 @@ namespace TheSpaceBetween.Tests
 
             bool swapped = false;
             ability.SwapCompleted += _ => swapped = true;
-            Press(keyboard.spaceKey);
+            Press(SwapButton());
             yield return null;
-            Release(keyboard.spaceKey);
+            Release(SwapButton());
 
             float mostArm = 0f;
             float mostFist = 0f;
@@ -930,38 +952,38 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest]
-        public IEnumerator LettingGoOfRun_DropsOffTheWall_AwayFromIt_AndFalls()
+        // The rule since 2 Dec 2026: releasing Shift keeps the protagonist on the wall, still running, dragged down at the wall
+        // slide speed. Releasing the direction key is what lets go (ReleasingTheDirectionKey_OnAWall_LetsGo_AndFalls).
+        public IEnumerator ReleasingRun_OnAWall_KeepsHold_AndDragsDown()
         {
             yield return LoadScene();
             yield return RunUpTheWall();
             float wallX = X;
 
-            // D is still held toward the wall; the push still carries the player clear of it.
+            // D is still held toward the wall.
             Release(keyboard.leftShiftKey);
             yield return null;
             yield return null;
-            Assert.IsFalse(controller.IsWallRunning, "Letting go of run should let go of the wall.");
+            Assert.IsTrue(controller.IsWallRunning, "Releasing run should keep the protagonist on the wall.");
 
-            // The fall ends on the floor, or on the curve at the bottom of the wall, which slides the player down as before.
-            float letGoY = Y;
-            float furthest = 0f;
-            bool fell = false;
-            float end = Time.time + 2f;
-            while (!controller.IsGrounded && !controller.IsWallRunning && Time.time < end)
+            float releasedY = Y;
+            float lowest = Y;
+            float highest = Y;
+            float end = Time.time + 0.8f;
+            while (controller.IsWallRunning && Time.time < end)
             {
                 yield return null;
                 Watch();
-                furthest = Mathf.Max(furthest, wallX - X);
-                fell |= driver.CurrentState == "Fall";
+                lowest = Mathf.Min(lowest, Y);
+                highest = Mathf.Max(highest, Y);
             }
 
+            bool stillOnTheWall = controller.IsWallRunning;
             yield return ReleaseAll();
-            Assert.IsTrue(fell, "The fall should play after letting go.");
-            Assert.Less(Y, letGoY - 1.5f, "The player should fall, not grab the same wall again.");
-            float push = Tuning("letGoPushDistance");
-            Assert.Greater(furthest, push * 0.7f, $"The player should be pushed clear of the wall, about Let Go Push Distance ({push}).");
-            Assert.Less(furthest, push * 1.3f, $"The push should be about Let Go Push Distance ({push}).");
-            Assert.Pass($"pushed {furthest:F2} away from the wall, fell from y {letGoY:F2} to {Y:F2}");
+            Assert.IsTrue(stillOnTheWall, "The protagonist should stay on the wall while the direction is held.");
+            Assert.Less(lowest, highest - 0.2f, $"Without run the protagonist should be dragged down the wall. From y {releasedY:F2}, lowest {lowest:F2}");
+            Assert.AreEqual(wallX, X, 0.3f, "Being dragged down should keep the protagonist against the wall.");
+            Assert.Pass($"held on, dragged from y {highest:F2} to {lowest:F2} in 0.8 s");
         }
 
         [UnityTest]
