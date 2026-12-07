@@ -67,6 +67,12 @@ namespace TheSpaceBetween
         /// </summary>
         public static System.Func<RoomReset, bool> FailureHandler;
 
+        /// <summary>
+        /// Raised when any room fails, before the return starts, with the failure's title (for example "CONTAINED" when
+        /// the player is caught; null for the usual "position lost"). The intercom's caught announcement listens to it.
+        /// </summary>
+        public static event System.Action<RoomReset, string> Failed;
+
         /// <summary>The first active room reset whose area contains a point, or null.</summary>
         public static RoomReset FindContaining(Vector3 point)
         {
@@ -189,6 +195,7 @@ namespace TheSpaceBetween
         /// </summary>
         public void Fail(string title)
         {
+            Failed?.Invoke(this, title);
             FailureTitle = title;
             if (FailureHandler != null && FailureHandler(this))
             {
