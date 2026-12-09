@@ -8,7 +8,8 @@ namespace TheSpaceBetween
     ///   Jump        a short grunt on every jump, mid-air jump and wall jump, picked at random from a set and never
     ///               the same one twice in a row
     ///   Footsteps   one step each time a foot comes down in the animation (walking set, or the running set while
-    ///               the run key is held), on the ground and on a wall run
+    ///               the run key is held), on the ground and on a wall run. Ground with a FootstepSurface (the steel
+    ///               spiral stairs) plays that surface's steps instead
     ///   Landing     a heavier step on landing, louder the harder the impact
     ///   Slide       a concrete scuff when a slide starts, one picked at random from a set, faded out early if the
     ///               slide ends before it does (empty plays nothing)
@@ -105,6 +106,9 @@ namespace TheSpaceBetween
         [ReadOnly, SerializeField] private int slidesPlayed;
         [ReadOnly, SerializeField] private string lastSound;
 
+        // From the body's pivot (about a metre above the feet) to a little below them.
+        private const float GroundProbeDistance = 2.2f;
+
         private readonly Dictionary<AudioClip[], int> lastPicked = new Dictionary<AudioClip[], int>();
         private Transform leftFoot;
         private Transform rightFoot;
@@ -127,6 +131,9 @@ namespace TheSpaceBetween
 
         /// <summary>The clip played last, for tests and debugging.</summary>
         public AudioClip LastClip { get; private set; }
+
+        /// <summary>The Footstep Surface under the feet at the last step or landing, or null for ordinary ground.</summary>
+        public FootstepSurface LastSurface { get; private set; }
 
         public bool IsSlideSounding => slideSource != null && slideSource.isPlaying;
 
@@ -226,8 +233,10 @@ namespace TheSpaceBetween
             }
 
             float t = Mathf.InverseLerp(minLandingSpeed, fullLandingSpeed, downwardSpeed);
-            AudioClip[] set = runSteps.Length > 0 ? runSteps : walkSteps;
-            if (Play(set, landingVolume * Mathf.Lerp(0.45f, 1f, t), oneShots))
+            FootstepSurface surface = GroundSurface();
+            StepSets(surface, out AudioClip[] walk, out AudioClip[] run);
+            AudioClip[] set = run.Length > 0 ? run : walk;
+            if (Play(set, landingVolume * Mathf.Lerp(0.45f, 1f, t) * SurfaceVolume(surface), oneShots))
             {
                 landingsPlayed++;
                 lastSound = "Landing";
@@ -329,13 +338,49 @@ namespace TheSpaceBetween
                 return;
             }
 
-            bool running = player.IsRunning && runSteps.Length > 0;
-            if (Play(running ? runSteps : walkSteps, running ? runVolume : walkVolume, oneShots))
+            FootstepSurface surface = player.IsGrounded ? GroundSurface() : null;
+            StepSets(surface, out AudioClip[] walk, out AudioClip[] run);
+            bool running = player.IsRunning && run.Length > 0;
+            if (Play(running ? run : walk, (running ? runVolume : walkVolume) * SurfaceVolume(surface), oneShots))
             {
                 stepsPlayed++;
                 lastStepTime = Time.time;
                 lastSound = running ? "Run step" : "Walk step";
             }
+        }
+
+        //==================== SURFACES =====================
+        // What the feet are on, when it has steps of its own: straight down from the body, ignoring triggers.
+        private FootstepSurface GroundSurface()
+        {
+            if (player == null)
+            {
+                return null;
+            }
+
+            Vector3 from = player.transform.position;
+            if (!Physics.Raycast(from, Vector3.down, out RaycastHit hit, GroundProbeDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                LastSurface = null;
+                return null;
+            }
+
+            FootstepSurface surface = hit.collider.GetComponentInParent<FootstepSurface>();
+            LastSurface = surface;
+            return surface;
+        }
+
+        // The surface's own sets where it has them, the player's own otherwise.
+        private void StepSets(FootstepSurface surface, out AudioClip[] walk, out AudioClip[] run)
+        {
+            walk = surface != null && surface.WalkSteps != null && surface.WalkSteps.Length > 0 ? surface.WalkSteps : walkSteps;
+            run = surface != null && surface.RunSteps != null && surface.RunSteps.Length > 0 ? surface.RunSteps
+                : surface != null && surface.WalkSteps != null && surface.WalkSteps.Length > 0 ? surface.WalkSteps : runSteps;
+        }
+
+        private static float SurfaceVolume(FootstepSurface surface)
+        {
+            return surface != null ? surface.Volume : 1f;
         }
 
         //==================== PLAYING =====================

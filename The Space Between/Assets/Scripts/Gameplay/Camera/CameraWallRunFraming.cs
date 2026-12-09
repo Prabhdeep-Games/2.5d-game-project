@@ -99,6 +99,35 @@ namespace TheSpaceBetween
             });
         }
 
+        /// <summary>
+        /// Eases every pulse already running (or still waiting to start) away over Seconds of real time, from wherever it is
+        /// now, so a new pulse takes over instead of adding to what is left of the old ones. A pulse waiting for its delay
+        /// is dropped.
+        /// </summary>
+        public void ReleasePulses(float seconds)
+        {
+            float now = Time.unscaledTime;
+            for (int i = pulses.Count - 1; i >= 0; i--)
+            {
+                float weight = Weight(pulses[i], now);
+                if (weight <= 0f)
+                {
+                    pulses.RemoveAt(i);
+                    continue;
+                }
+
+                // Already at its current value (a tiny In that is over), no Hold, then eased out over Seconds.
+                pulses[i] = new PulseShape
+                {
+                    Amount = pulses[i].Amount * weight,
+                    Start = now - 0.01f,
+                    In = 0.01f,
+                    Hold = 0f,
+                    Out = Mathf.Max(seconds, 0.01f)
+                };
+            }
+        }
+
         /// <summary>Removes every pulse at once, for example when the player is put back after a failure.</summary>
         public void ClearPulses()
         {
@@ -113,35 +142,43 @@ namespace TheSpaceBetween
             for (int i = pulses.Count - 1; i >= 0; i--)
             {
                 PulseShape pulse = pulses[i];
-                float t = now - pulse.Start;
-                if (t < 0f)
-                {
-                    continue;
-                }
-
-                float weight;
-                if (t < pulse.In)
-                {
-                    weight = Mathf.SmoothStep(0f, 1f, t / pulse.In);
-                }
-                else if (t < pulse.In + pulse.Hold)
-                {
-                    weight = 1f;
-                }
-                else if (t < pulse.In + pulse.Hold + pulse.Out)
-                {
-                    weight = Mathf.SmoothStep(1f, 0f, (t - pulse.In - pulse.Hold) / pulse.Out);
-                }
-                else
+                if (now - pulse.Start >= pulse.In + pulse.Hold + pulse.Out)
                 {
                     pulses.RemoveAt(i);
                     continue;
                 }
 
-                total += pulse.Amount * weight;
+                total += pulse.Amount * Weight(pulse, now);
             }
 
             return total;
+        }
+
+        // How far a pulse is in, from 0 (not started, or over) to 1 (held).
+        private static float Weight(PulseShape pulse, float now)
+        {
+            float t = now - pulse.Start;
+            if (t < 0f)
+            {
+                return 0f;
+            }
+
+            if (t < pulse.In)
+            {
+                return Mathf.SmoothStep(0f, 1f, t / pulse.In);
+            }
+
+            if (t < pulse.In + pulse.Hold)
+            {
+                return 1f;
+            }
+
+            if (t < pulse.In + pulse.Hold + pulse.Out)
+            {
+                return Mathf.SmoothStep(1f, 0f, (t - pulse.In - pulse.Hold) / pulse.Out);
+            }
+
+            return 0f;
         }
 
         //==================== LIFECYCLE =====================

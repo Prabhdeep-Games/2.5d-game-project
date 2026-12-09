@@ -92,11 +92,33 @@ namespace TheSpaceBetween
                 return;
             }
 
-            targetSign = ChooseSign();
-
             // Scaled time deliberately: the character holds its pose while a swap has stopped game time.
             float blend = 1f - Mathf.Exp(-turnSpeed * Time.deltaTime);
-            yaw = Mathf.Lerp(yaw, targetSign > 0f ? FacingRightYaw : FacingLeftYaw, blend);
+
+            // On a path that bends (a spiral stair) the character faces the way it walks, into and out of the screen too.
+            Vector3 along = movement.MovementPath != null ? movement.MovementPath.FacingDirection : Vector3.zero;
+            if (heldSign == 0f && along.sqrMagnitude > 0.01f)
+            {
+                targetSign = along.x >= 0f ? 1f : -1f;
+                yaw = Mathf.Repeat(Mathf.LerpAngle(yaw, Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg, blend), 360f);
+                transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                return;
+            }
+
+            targetSign = ChooseSign();
+            float goal = targetSign > 0f ? FacingRightYaw : FacingLeftYaw;
+
+            // Back from a bending path the yaw can be anywhere; it turns the short way, never all the way round.
+            if (yaw - goal > 180f)
+            {
+                yaw -= 360f;
+            }
+            else if (goal - yaw > 180f)
+            {
+                yaw += 360f;
+            }
+
+            yaw = Mathf.Lerp(yaw, goal, blend);
             transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
         }
 

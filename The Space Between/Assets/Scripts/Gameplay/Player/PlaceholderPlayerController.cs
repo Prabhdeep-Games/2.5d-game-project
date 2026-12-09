@@ -370,6 +370,12 @@ namespace TheSpaceBetween
         /// </summary>
         public bool IsTraversing => Vector3.Angle(tiltNormal, isWallRunning ? wallNormal : Vector3.up) > TraversalTurnAngle;
 
+        /// <summary>
+        /// A stretch of route that bends away from the straight line, such as a spiral stair. While set, walking, running,
+        /// sliding and the air all move along it instead of along X. Empty on the straight route. Whoever sets it clears it.
+        /// </summary>
+        public IPlayerPath MovementPath { get; set; }
+
         /// <summary>How fast the player actually moved last frame, in units per second, along the ground, a surface or the air.</summary>
         public float Speed => Velocity.magnitude;
 
@@ -663,6 +669,11 @@ namespace TheSpaceBetween
             approachVelocity = controller.velocity;
 
             Vector3 velocity = new Vector3(horizontal, verticalSpeed, 0f);
+            if (MovementPath != null)
+            {
+                velocity = MovementPath.Steer(transform.position, velocity, Time.deltaTime);
+            }
+
             CollisionFlags hits = controller.Move(velocity * Time.deltaTime);
             walkTouchedGround = (hits & CollisionFlags.Below) != 0;
             slideBlocked = isSliding && (hits & CollisionFlags.Sides) != 0;

@@ -1525,3 +1525,4 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.ChamberSubject
   idleSpeed: 0.35
+  randomStart: 0

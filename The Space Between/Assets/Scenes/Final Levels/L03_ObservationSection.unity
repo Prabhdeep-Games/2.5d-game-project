@@ -1210,11 +1210,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1317643903260183155, guid: 6f5439247e5947040809a0a9635ce952, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 135.83
+      value: -8.5
       objectReference: {fileID: 0}
     - target: {fileID: 1317643903260183155, guid: 6f5439247e5947040809a0a9635ce952, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 5.2
+      value: 2.3
       objectReference: {fileID: 0}
     - target: {fileID: 1317643903260183155, guid: 6f5439247e5947040809a0a9635ce952, type: 3}
       propertyPath: m_LocalPosition.z
@@ -6997,7 +6997,7 @@ Transform:
   m_GameObject: {fileID: 213615898}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 136.06387, y: 7.0822425, z: -24}
+  m_LocalPosition: {x: -8.266123, y: 4.1822424, z: -24}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -40651,6 +40651,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1802051440}
     m_Modifications:
+    - target: {fileID: 200507889541416699, guid: 4d3fefa05504ef04ba409e5d756e8cd6, type: 3}
+      propertyPath: m_Enabled
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 995503236167902980, guid: 4d3fefa05504ef04ba409e5d756e8cd6, type: 3}
       propertyPath: m_Name
       value: Glass Screen (platform edge)
@@ -50565,7 +50569,7 @@ Transform:
   m_GameObject: {fileID: 1706773119}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 136.06387, y: 7.0822425, z: -24}
+  m_LocalPosition: {x: -8.266123, y: 4.1822424, z: -24}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -61227,7 +61231,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1868855932628161019, guid: 22070caed8ef80f429a60300f85006db, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 0
+      value: -1.74
       objectReference: {fileID: 0}
     - target: {fileID: 1868855932628161019, guid: 22070caed8ef80f429a60300f85006db, type: 3}
       propertyPath: m_LocalRotation.w
@@ -65791,6 +65795,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.ChamberSubject
   idleSpeed: 0.35
+  randomStart: 0
 --- !u!4 &7967192089185964306
 Transform:
   m_ObjectHideFlags: 0

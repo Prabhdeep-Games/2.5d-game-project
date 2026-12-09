@@ -101,6 +101,9 @@ namespace TheSpaceBetween
         [Tooltip("First wall jump: how far the camera pushes in during the jump.")]
         [SerializeField] private float jumpPushIn = -4f;
 
+        [Tooltip("First wall jump: real seconds what is left of the first-contact pull back takes to ease away, so the jump's push in takes over instead of being cancelled by it.")]
+        [SerializeField, Min(0.01f)] private float jumpTakeOverSeconds = 0.5f;
+
         //==================== HINT NAMES =====================
         [Header("Hint Names")]
         [SerializeField] private string wallJumpHint = "Wall Jump";
@@ -303,6 +306,9 @@ namespace TheSpaceBetween
             jumpedFromFirstTransfer = !firstTransferDone;
             if (jumpedFromFirstTransfer && framing != null)
             {
+                // The climb can reach the first transfer while the first-contact pull back is still out. Ease that away
+                // so the camera moves in for the jump, instead of the two cancelling out until the wall is caught.
+                framing.ReleasePulses(jumpTakeOverSeconds);
                 framing.Pulse(jumpPushIn, 0f, 1.2f, 1.3f, 1.1f);
             }
         }

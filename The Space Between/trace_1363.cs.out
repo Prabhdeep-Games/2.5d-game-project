@@ -1,0 +1,3 @@
+eval is a deprecated command name and will stop working in the next major version. Use script eval.
+Error: ❌ Command 'script eval' failed:
+Error:    Pipeline server returned 400 Bad Request: Parameter Validation Failed. Required parameter 'code' is missing or empty

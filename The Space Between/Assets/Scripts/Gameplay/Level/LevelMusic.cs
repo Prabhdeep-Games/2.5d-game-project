@@ -9,7 +9,8 @@ namespace TheSpaceBetween
     /// gap; an optional Intro on another source plays once first, and the loop is scheduled to start on its last sample.
     ///
     /// Both sources need an AudioChannel set to Music, so the Music slider in Settings changes them. Their Base Volume
-    /// is the full volume the fades rise to. Fades run in real time, so slow motion doesn't stretch them.
+    /// is the full volume the fades rise to. Fades run in real time, so slow motion doesn't stretch them. While an
+    /// intercom announcement is talking, the music dips to Duck To and comes back after.
     /// </summary>
     [RequireComponent(typeof(AudioSource), typeof(AudioChannel))]
     public sealed class LevelMusic : MonoBehaviour
@@ -23,6 +24,13 @@ namespace TheSpaceBetween
         [Tooltip("Real seconds the music takes to fade out when Stop is called.")]
         [SerializeField, Min(0f)] private float fadeOutSeconds = 3f;
 
+        [Header("Announcements")]
+        [Tooltip("Share of the volume the music keeps while an intercom announcement is talking, so the voice stays clear. 1 never dips.")]
+        [SerializeField, Range(0f, 1f)] private float duckTo = 0.45f;
+
+        [Tooltip("Real seconds the dip takes to go down or come back up.")]
+        [SerializeField, Min(0.01f)] private float duckSeconds = 0.4f;
+
         [Header("Debug")]
         [ReadOnly, SerializeField] private string state = "Waiting";
 
@@ -30,6 +38,7 @@ namespace TheSpaceBetween
         private float loopVolume;
         private float introVolume;
         private float level;
+        private float duck = 1f;
         private bool playing;
         private Coroutine fade;
 
@@ -52,6 +61,19 @@ namespace TheSpaceBetween
             }
 
             Apply(0f);
+        }
+
+        private void Update()
+        {
+            float target = IntercomAnnouncement.AnyPlaying ? duckTo : 1f;
+            if (Mathf.Approximately(duck, target))
+            {
+                return;
+            }
+
+            float rate = Mathf.Max(0.01f, 1f - duckTo) / duckSeconds;
+            duck = Mathf.MoveTowards(duck, target, rate * Time.unscaledDeltaTime);
+            Apply(level);
         }
 
         /// <summary>Starts the music (the intro first, if there is one) and fades it in. Ignored while it is playing.</summary>
@@ -131,10 +153,10 @@ namespace TheSpaceBetween
         private void Apply(float value)
         {
             level = value;
-            Loop.BaseVolume = loopVolume * value;
+            Loop.BaseVolume = loopVolume * value * duck;
             if (intro != null)
             {
-                intro.BaseVolume = introVolume * value;
+                intro.BaseVolume = introVolume * value * duck;
             }
         }
     }
