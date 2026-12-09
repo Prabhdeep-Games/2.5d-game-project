@@ -28,7 +28,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 2.15, z: 1.2}
-  m_LocalScale: {x: 3.85, y: 4.3, z: 1}
+  m_LocalScale: {x: 20.53, y: 4.3, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 4032485135666022498}
@@ -100,6 +100,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1641171044104710138}
   - component: {fileID: 5093980586393371112}
+  - component: {fileID: 8408999080382193360}
   m_Layer: 0
   m_Name: Fire Light
   m_TagString: Untagged
@@ -134,7 +135,7 @@ Light:
   m_Type: 2
   m_Color: {r: 1, g: 0.56, b: 0.24, a: 1}
   m_Intensity: 5
-  m_Range: 8
+  m_Range: 24.68
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -187,6 +188,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &8408999080382193360
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1309397860966882552}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &1502071607262575806
 GameObject:
   m_ObjectHideFlags: 0
@@ -859,7 +889,7 @@ ParticleSystem:
     donutRadius: 0.2
     m_Position: {x: 0, y: 0.4, z: 0}
     m_Rotation: {x: 0, y: 0, z: 0}
-    m_Scale: {x: 3.5, y: 0.4, z: 2.8}
+    m_Scale: {x: 20.18, y: 0.4, z: 2.8}
     placementMode: 0
     m_MeshMaterialIndex: 0
     m_MeshNormalOffset: 0
@@ -1057,7 +1087,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 36
+      scalar: 186.12
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -5695,7 +5725,7 @@ ParticleSystem:
     donutRadius: 0.2
     m_Position: {x: 0, y: 2.6, z: 0}
     m_Rotation: {x: 0, y: 0, z: 0}
-    m_Scale: {x: 3.5, y: 0.6, z: 2.8}
+    m_Scale: {x: 20.18, y: 0.6, z: 2.8}
     placementMode: 0
     m_MeshMaterialIndex: 0
     m_MeshNormalOffset: 0
@@ -5893,7 +5923,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 16
+      scalar: 82.72
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -9896,7 +9926,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 5, z: -1.95}
-  m_LocalScale: {x: 4.45, y: 6.4, z: 1}
+  m_LocalScale: {x: 21.130001, y: 6.4, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 4032485135666022498}
@@ -10630,7 +10660,7 @@ ParticleSystem:
     donutRadius: 0.2
     m_Position: {x: 0, y: 3.4, z: 0}
     m_Rotation: {x: 0, y: 0, z: 0}
-    m_Scale: {x: 3.5, y: 0.5, z: 2.8}
+    m_Scale: {x: 20.18, y: 0.5, z: 2.8}
     placementMode: 0
     m_MeshMaterialIndex: 0
     m_MeshNormalOffset: 0
@@ -10828,7 +10858,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 4
+      scalar: 20.68
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -14846,7 +14876,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1eff5a2abdc44b04d840dac76a5843ed, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.PitFire
-  width: 4
+  width: 20.68
   depth: 4
   flameHeight: 4
   flameSheets:
@@ -14868,7 +14898,7 @@ MonoBehaviour:
   heatHaze: {fileID: 8764529084575952049}
   fireLight: {fileID: 5093980586393371112}
   lightIntensity: 8
-  flicker: 0.35
+  flicker: 0.438
   flickerSpeed: 6
   lightSway: 0.25
   lightNow: 0
@@ -14900,7 +14930,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 1.84, z: -1.28}
-  m_LocalScale: {x: 3.85, y: 3.68, z: 1}
+  m_LocalScale: {x: 20.53, y: 3.68, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 4032485135666022498}
@@ -14990,7 +15020,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 2, z: 0}
-  m_LocalScale: {x: 3.85, y: 4, z: 1}
+  m_LocalScale: {x: 20.53, y: 4, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 4032485135666022498}
