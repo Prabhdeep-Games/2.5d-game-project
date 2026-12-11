@@ -170,7 +170,7 @@ namespace TheSpaceBetween
             }
 
             // On the stair from the foot (the front of the first turn) to the top (the front of the last).
-            Vector3 position = player.transform.position;
+            Vector3 position = player.transform.position + BodyOffset();
             float around = AroundFromFoot(position);
             Vector3 fromAxis = Flat(position - Axis);
             bool on = body != null && body.enabled && fromAxis.magnitude < outerRadius + 1f && around >= 0f && around <= TwoPi * turns;
@@ -211,7 +211,7 @@ namespace TheSpaceBetween
                 player.MovementPath = null;
             }
 
-            float offRoute = transform.position.z - player.transform.position.z;
+            float offRoute = transform.position.z - (player.transform.position.z + BodyOffset().z);
             if (body != null && body.enabled && Mathf.Abs(offRoute) > 0.0001f && Mathf.Abs(offRoute) < 1f)
             {
                 body.Move(new Vector3(0f, 0f, offRoute));
@@ -221,6 +221,8 @@ namespace TheSpaceBetween
         //==================== STEERING =====================
         public Vector3 Steer(Vector3 position, Vector3 velocity, float deltaTime)
         {
+            // The body walks the line, not the pivot: the two differ when the collider sits off the player's pivot.
+            position += BodyOffset();
             Vector3 fromAxis = Flat(position - Axis);
             float radius = fromAxis.magnitude;
             if (deltaTime <= 0f || radius < 0.01f)
@@ -296,6 +298,18 @@ namespace TheSpaceBetween
         private static Vector3 Flat(Vector3 v)
         {
             return new Vector3(v.x, 0f, v.z);
+        }
+
+        // From the player's pivot to the middle of their collider, flat. The stair steers the body round the column, so a
+        // collider set off the pivot still stays on the treads and clear of the walls.
+        private Vector3 BodyOffset()
+        {
+            if (player == null || body == null)
+            {
+                return Vector3.zero;
+            }
+
+            return Flat(player.transform.TransformVector(body.center));
         }
 
         //==================== BUILD =====================

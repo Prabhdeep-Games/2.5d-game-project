@@ -24,6 +24,12 @@ namespace TheSpaceBetween
     /// of any room in Reset With puts the whole bridge back. Once the player stands in the Checkpoint Room (the platform
     /// after the leap), the Pit Hazards send a fall back there instead of to the start of the run.
     ///
+    /// Only running gets the player across. Once the front is moving, a player who walks or stands on a collapsing
+    /// piece (grounded and not holding run) for Walk Grace seconds feels it give way under them: it cracks for Give Way
+    /// Seconds and drops. Running drains the meter again, so a brief stumble is forgiven; a stroll is not.
+    ///
+    /// Began, Piece Fell, Cascade Started and Restored let other parts of the level (the machinery) follow the collapse.
+    ///
     /// The camera shake is a Cinemachine Impulse (the follow camera has the listener). The camera also pushes in slowly
     /// over the last stretch (from Push In From X) and lets go at the final leap. Every sound slot may be left empty, in
     /// which case that moment is silent. It runs on game time, so it slows with slow motion and stops while paused.
@@ -272,6 +278,17 @@ namespace TheSpaceBetween
 
         [SerializeField, Range(0f, 1f)] private float volume = 1f;
 
+        //==================== PANIC =====================
+        [Header("Panic")]
+        [Tooltip("Game seconds the player may walk or stand on a collapsing piece (grounded, not holding run) once the front is moving, before that piece gives way under them.")]
+        [SerializeField, Min(0.1f)] private float walkGrace = 0.8f;
+
+        [Tooltip("How fast running drains the walk meter again, in seconds of walking forgiven per second of running.")]
+        [SerializeField, Min(0f)] private float walkRecovery = 1.5f;
+
+        [Tooltip("Seconds a piece cracks and shivers under a walking player before it drops.")]
+        [SerializeField, Min(0f)] private float giveWaySeconds = 0.3f;
+
         //==================== DEBUG =====================
         [Header("Debug")]
         [Tooltip("Write each step of the collapse to the Console.")]
@@ -281,6 +298,8 @@ namespace TheSpaceBetween
         [ReadOnly, SerializeField] private float frontX;
         [ReadOnly, SerializeField] private float frontSpeed;
         [ReadOnly, SerializeField] private int fallen;
+        [ReadOnly, SerializeField] private float walkMeter;
+        [ReadOnly, SerializeField] private int giveWays;
         [ReadOnly, SerializeField] private int attempts;
 
         private readonly List<PieceRuntime> runtime = new List<PieceRuntime>();
@@ -293,7 +312,27 @@ namespace TheSpaceBetween
         private float startedAt;
         private float shiverUntil;
 
+        /// <summary>The impact: the collapse has begun.</summary>
+        public event System.Action Began;
+
+        /// <summary>A piece has started to fall (its index).</summary>
+        public event System.Action<int> PieceFell;
+
+        /// <summary>The final leap: every piece still standing follows the last one (its index).</summary>
+        public event System.Action<int> CascadeStarted;
+
+        /// <summary>The whole bridge is back and the collapse waits for the trigger again.</summary>
+        public event System.Action Restored;
+
         public CollapseState State => state;
+
+        /// <summary>Seconds of walking counted against the player on the collapsing bridge.</summary>
+        public float WalkMeter => walkMeter;
+
+        /// <summary>How many times a piece has given way under a walking player since the level started.</summary>
+        public int GiveWays => giveWays;
+
+        public float WalkGrace => walkGrace;
 
         public bool HasStarted => state != CollapseState.Waiting;
 
@@ -397,6 +436,7 @@ namespace TheSpaceBetween
             AdvanceFront(dt, now);
 
             float x = player.transform.position.x;
+            CheckPanic(x, now, dt);
             if (!pushedIn && x >= pushInFromX)
             {
                 pushedIn = true;
@@ -440,7 +480,9 @@ namespace TheSpaceBetween
             shiverUntil = now + impactShiverSeconds;
             Play(impactClip);
             Shake(impactImpulse, impactForce);
+            walkMeter = 0f;
             Log($"impact (attempt {attempts})");
+            Began?.Invoke();
 
             for (int i = 0; i < pieces.Count; i++)
             {
@@ -449,6 +491,62 @@ namespace TheSpaceBetween
                     Strain(i, now, behindStrainSeconds);
                 }
             }
+        }
+
+        // Walking or standing on a collapsing piece fills the meter; running drains it. A full meter breaks the piece.
+        private void CheckPanic(float x, float now, float dt)
+        {
+            if (!frontActive)
+            {
+                walkMeter = 0f;
+                return;
+            }
+
+            int under = player.IsGrounded ? PieceUnder(x) : -1;
+            if (under >= 0 && !player.IsRunning)
+            {
+                walkMeter += dt;
+            }
+            else
+            {
+                walkMeter = Mathf.Max(0f, walkMeter - dt * walkRecovery);
+            }
+
+            if (under < 0 || walkMeter < walkGrace)
+            {
+                return;
+            }
+
+            PieceRuntime r = runtime[under];
+            r.phase = Phase.Straining;
+            r.phaseStart = now;
+            r.strainSeconds = Mathf.Max(0.01f, giveWaySeconds);
+            walkMeter = 0f;
+            giveWays++;
+            Play(crackClip);
+            Shake(fallImpulse, fallForce);
+            EmitDebris(r, debrisOnStrain);
+            Log($"'{pieces[under].body.name}' gives way under a walking player");
+        }
+
+        // The collapsing piece the player stands on, or -1 (the static decks are never one).
+        private int PieceUnder(float x)
+        {
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                PieceRuntime r = runtime[i];
+                if (pieces[i].body == null || pieces[i].kind == PieceKind.Behind || r.phase >= Phase.Falling)
+                {
+                    continue;
+                }
+
+                if (x >= r.left - LeftPieceMargin && x <= r.right + LeftPieceMargin)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         // The front keeps a running player about Target Gap ahead: faster when they pull away, slower when it is close.
@@ -591,6 +689,7 @@ namespace TheSpaceBetween
             EmitDebris(r, debrisOnFall);
             EmitSparks(new Vector3(piece.hingeRight ? r.right : r.left, r.top - r.sag, r.restPosition.z));
             Log($"'{piece.body.name}' falls");
+            PieceFell?.Invoke(index);
         }
 
         // Every piece still standing follows the last one down, nearest first.
@@ -614,6 +713,7 @@ namespace TheSpaceBetween
 
             Shake(impactImpulse, cascadeForce);
             Log($"the final leap: {cascadeOrder.Count} more pieces follow");
+            CascadeStarted?.Invoke(from);
         }
 
         private float Distance(int index, float x)
@@ -828,8 +928,10 @@ namespace TheSpaceBetween
             }
 
             hazardsAtCheckpoint = false;
+            walkMeter = 0f;
             Physics.SyncTransforms();
             Log("the bridge is back");
+            Restored?.Invoke();
         }
 
         // After the leap, a fall into the chasm returns the player to the platform, not to the start of the run.
