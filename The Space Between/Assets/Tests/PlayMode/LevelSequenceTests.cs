@@ -3248,6 +3248,33 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest]
+        public IEnumerator Level06_SpiralStair_HoldingRightClimbsFromTheFootToTheWayOut()
+        {
+            yield return Load(Level06);
+            yield return SkipTheCoreMemory(Object.FindAnyObjectByType<CoreFlashback>(FindObjectsInactive.Include));
+            SpiralStair stair = Object.FindAnyObjectByType<SpiralStair>();
+            LevelExit exit = Object.FindAnyObjectByType<LevelExit>(FindObjectsInactive.Include);
+            float foot = stair.transform.position.y;
+
+            // Just before the foot, holding right climbs all four turns to the way out, placed by the collider so this
+            // holds wherever the collider sits on the player's pivot.
+            PlaceFeet(new Vector3(stair.transform.position.x - 1.5f, foot, 0f));
+            yield return WaitReal(0.5f);
+            float furthestBack = 0f;
+            float highest = Feet.y;
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() =>
+            {
+                furthestBack = Mathf.Max(furthestBack, Feet.z);
+                highest = Mathf.Max(highest, Feet.y);
+                return exit.Used || highest > stair.TopHeight - 0.2f;
+            }, 20f);
+            yield return ReleaseAll();
+            Assert.Greater(furthestBack, 2.5f, $"The climb goes round behind the column. Feet at {Feet}, {stair.TurnsClimbed:F2} turns up");
+            Assert.Greater(highest, stair.TopHeight - 0.2f, $"Holding right climbs to the top. Highest {highest:F2} of {stair.TopHeight:F2}, {stair.TurnsClimbed:F2} turns up");
+        }
+
+        [UnityTest]
         public IEnumerator Level06_TheCoreEye_SweepsTheHall_BeingSeenShuttersTheHousings_HidingOpensThemAgain()
         {
             yield return Load(Level06);
@@ -3304,37 +3331,6 @@ namespace TheSpaceBetween.Tests
             }
         }
 
-        //==================== LEVEL 7 =====================
-        [UnityTest]
-        public IEnumerator Level07_TheLeapIntoDaylight_IsSlowedOnTheFirstTry_AndTimeComesBack()
-        {
-            yield return Load(Level07);
-            // By name: the Falling Bridge has its own moment, at the final leap.
-            GameObject daylight = FindNamed("Slow Motion (the leap into daylight)");
-            Assert.NotNull(daylight, "The level ends on the leap into daylight.");
-            SlowMotionMoment moment = daylight.GetComponent<SlowMotionMoment>();
-            Bounds zone = moment.GetComponent<BoxCollider>().bounds;
-            float startX = zone.min.x - 7f;
-            float floor = FloorBelow(startX, zone.max.y + 3f);
-            Assert.IsFalse(float.IsNaN(floor), "There is floor to run along before the leap.");
-            Teleport(new Vector3(startX, floor + 1.1f, 0f));
-            yield return WaitReal(0.3f);
-            float edge = zone.center.x;
-            yield return HoldRun();
-            yield return WaitRealUntil(() => X >= edge - 0.6f, 4f);
-            yield return Tap(keyboard.wKey);
-            yield return WaitRealUntil(() => SlowMotionMoment.AnyActive, 2f);
-            Assert.IsTrue(SlowMotionMoment.AnyActive, $"Jumping from the edge at a run starts the moment. At {player.transform.position}; {Describe()}");
-            yield return WaitReal(0.3f);
-            Assert.Less(Time.timeScale, 0.6f, "Time slows over the gap.");
-            yield return WaitRealUntil(() => !SlowMotionMoment.AnyActive, 6f);
-            yield return ReleaseAll();
-            Assert.AreEqual(1f, Time.timeScale, 0.001f, "Normal time comes back.");
-            Assert.AreEqual(0.02f, Time.fixedDeltaTime, 0.0001f, "The physics step comes back.");
-            Assert.Greater(X, edge + 4.6f, $"The leap clears the gap at a run. At {player.transform.position}");
-            Assert.Greater(player.transform.position.y, floor - 0.2f, $"It lands on the far side, not in the gap. At {player.transform.position}");
-        }
-
         //==================== LEVEL 7: THE FALLING BRIDGE =====================
         private static BridgeCollapse TheCollapse() => Object.FindAnyObjectByType<BridgeCollapse>(FindObjectsInactive.Include);
 
@@ -3370,7 +3366,7 @@ namespace TheSpaceBetween.Tests
             yield return WaitReal(1f);
             float revealDistance = -Camera.main.transform.position.z;
             Assert.Greater(revealDistance, 36f, $"Wide for the reveal. Camera at {Camera.main.transform.position}");
-            TeleportToFeet(new Vector3(21f, 0f, 0f));
+            TeleportToFeet(new Vector3(9f, 0f, 0f));
             yield return WaitReal(3f);
             float runDistance = -Camera.main.transform.position.z;
             Assert.Less(runDistance, revealDistance - 4f, $"Closer for the run. Camera at {Camera.main.transform.position}");
@@ -3395,6 +3391,15 @@ namespace TheSpaceBetween.Tests
             yield return WaitReal(2f);
             Assert.AreEqual("CM Observation Camera", ActiveCamera(), "The observation camera has the view.");
             Assert.Less(Camera.main.transform.forward.y, -0.3f, $"It looks down into the chasm. Forward {Camera.main.transform.forward}");
+            Assert.Greater(Camera.main.transform.forward.y, -0.7f, $"But not straight down: from about 30 degrees the fire reads as flames, not as flat strips. Forward {Camera.main.transform.forward}");
+            int firesInView = 0;
+            foreach (PitFire fire in Object.FindObjectsByType<PitFire>(FindObjectsSortMode.None))
+            {
+                Vector3 view = Camera.main.WorldToViewportPoint(fire.transform.position + Vector3.up * (fire.FlameHeight * 0.5f));
+                firesInView += view.z > 0f && view.x > 0.05f && view.x < 0.95f && view.y > 0.05f && view.y < 0.95f ? 1 : 0;
+            }
+
+            Assert.Greater(firesInView, 0, "The fire in the pit is in the view.");
             yield return Tap(keyboard.eKey);
             yield return WaitReal(1.5f);
             Assert.IsFalse(point.IsObserving, "Observe again returns.");
@@ -3427,15 +3432,31 @@ namespace TheSpaceBetween.Tests
                 }
             }
 
-            Assert.AreEqual(3, gaps.Count, "Three gaps open ahead of the run.");
+            Assert.AreEqual(4, gaps.Count, "Four gaps open ahead of the run.");
             Assert.GreaterOrEqual(last, 0, "The bridge has a last span.");
             gaps.Sort((a, b) => collapse.LeftOf(a).CompareTo(collapse.LeftOf(b)));
 
-            TeleportToFeet(new Vector3(18.5f, 0f, 0f));
+            TeleportToFeet(new Vector3(6.5f, 0f, 0f));
             yield return WaitReal(0.5f);
             yield return HoldRun();
             yield return WaitRealUntil(() => collapse.HasStarted, 3f);
             Assert.IsTrue(collapse.HasStarted, "Running into the trigger starts the collapse.");
+
+            // The impact's near figure: in front of the bridge, in the frame while the camera runs, and clear of the player.
+            FallingFigures figures = Object.FindAnyObjectByType<FallingFigures>(FindObjectsInactive.Include);
+            yield return WaitReal(0.6f);
+            int near = 0;
+            foreach (GameObject body in figures.ForegroundFalling())
+            {
+                near++;
+                Vector3 figureView = Camera.main.WorldToViewportPoint(body.transform.position);
+                Vector3 playerView = Camera.main.WorldToViewportPoint(player.transform.position + Vector3.up);
+                Assert.Less(body.transform.position.z, -8f, "The near figure falls in front of the bridge.");
+                Assert.That(figureView.x, Is.InRange(0.02f, 0.98f), $"It is still in the frame 0.6 s after the impact: at {figureView.x:F2} across.");
+                Assert.Greater(Mathf.Abs(figureView.x - playerView.x), 0.25f, $"And clear of the player: figure at {figureView.x:F2}, player at {playerView.x:F2}.");
+            }
+
+            Assert.AreEqual(1, near, "One near figure falls at the impact.");
 
             float cameraOnTheRun = 0f;
             for (int g = 0; g < gaps.Count; g++)
@@ -3446,7 +3467,7 @@ namespace TheSpaceBetween.Tests
                 yield return WaitRealUntil(() => X >= edge - 0.6f || player.transform.position.y < -3f, 8f);
                 Assert.Greater(player.transform.position.y, -3f, $"Still on the bridge before gap {g + 1}. At {player.transform.position}; front {collapse.FrontX:F1}; {Describe()}");
                 Assert.IsTrue(collapse.IsDown(gap), $"Gap {g + 1} (x {edge:F1} to {far:F1}) has opened ahead of the player.");
-                if (g == 1)
+                if (g == gaps.Count - 2)
                 {
                     cameraOnTheRun = Camera.main.transform.position.z;
                 }
@@ -3483,6 +3504,45 @@ namespace TheSpaceBetween.Tests
             yield return WaitRealUntil(() => collapse.State == BridgeCollapse.CollapseState.Done, 6f);
             Assert.AreEqual(BridgeCollapse.CollapseState.Done, collapse.State, "Every piece still standing follows the last span down.");
 
+            // The gear train goes with it: every part falls far below the frame before it is hidden.
+            FailingMachinery machinery = Object.FindAnyObjectByType<FailingMachinery>(FindObjectsInactive.Include);
+            var trainParts = new List<Transform>();
+            for (int i = 0; i < machinery.StretchCount; i++)
+            {
+                foreach (Transform part in machinery.RootOf(i))
+                {
+                    trainParts.Add(part);
+                }
+            }
+
+            var lastSeen = new Dictionary<Transform, Vector3>();
+            yield return WaitRealUntil(() =>
+            {
+                bool anyLeft = false;
+                foreach (Transform part in trainParts)
+                {
+                    if (part.gameObject.activeSelf)
+                    {
+                        anyLeft = true;
+                        lastSeen[part] = part.position;
+                    }
+                }
+
+                return !anyLeft;
+            }, 10f);
+            int stillUp = 0;
+            foreach (Transform part in trainParts)
+            {
+                stillUp += part.gameObject.activeSelf ? 1 : 0;
+            }
+
+            Assert.AreEqual(0, stillUp, "Every part of the train has fallen out of sight.");
+            foreach (KeyValuePair<Transform, Vector3> seen in lastSeen)
+            {
+                Assert.Less(seen.Value.y, -80f, $"'{seen.Key.name}' fell far down before it was hidden: last seen at y {seen.Value.y:F1}.");
+                Assert.Less(Camera.main.WorldToViewportPoint(seen.Value).y, 0f, $"'{seen.Key.name}' was out of the frame when it was hidden.");
+            }
+
             // From here a fall returns the player to the platform, and the bridge stays down.
             Teleport(new Vector3(60f, -11f, 0f));
             yield return WaitRealUntil(() => player.IsGrounded && player.transform.position.y > 11f && !FacilityUI.Current.IsReturning, 8f);
@@ -3495,13 +3555,16 @@ namespace TheSpaceBetween.Tests
         {
             yield return Load(Level07);
             BridgeCollapse collapse = TheCollapse();
-            TeleportToFeet(new Vector3(18.5f, 0f, 0f));
+            FallingFigures figures = Object.FindAnyObjectByType<FallingFigures>(FindObjectsInactive.Include);
+            TeleportToFeet(new Vector3(6.5f, 0f, 0f));
             yield return WaitReal(0.4f);
+            Assert.AreEqual(0, figures.DroppedForeground, "Arriving past the reveal's marks, not walking over them, drops no near figure.");
             yield return HoldRun();
             yield return WaitRealUntil(() => collapse.HasStarted, 3f);
             Assert.IsTrue(collapse.HasStarted, "Running into the trigger starts the collapse.");
             Assert.AreEqual(1, collapse.Attempts);
-            yield return WaitRealUntil(() => X >= 29f, 2f);
+            Assert.AreEqual(1, figures.DroppedForeground, "A near figure falls at the impact.");
+            yield return WaitRealUntil(() => X >= 17f, 2f);
             yield return ReleaseAll();
 
             // Standing on the span ahead of the impact: the front comes on, the span falls, and so does the player.
@@ -3512,8 +3575,10 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual(BridgeCollapse.CollapseState.Waiting, collapse.State, "The fall puts the bridge back.");
             yield return WaitRealUntil(() => player.IsGrounded && !FacilityUI.Current.IsReturning, 6f);
             yield return WaitReal(0.3f);
-            Assert.AreEqual(18.5f, X, 0.6f, $"The run starts again from its start. At {player.transform.position}");
+            Assert.AreEqual(6.5f, X, 0.6f, $"The run starts again from its start. At {player.transform.position}");
             Assert.AreEqual(0, collapse.Fallen, "Nothing is down.");
+            yield return WaitReal(0.7f);
+            Assert.AreEqual(1, figures.DroppedForeground, "The restart drops no near figure: only crossing a mark does.");
             for (int i = 0; i < collapse.PieceCount; i++)
             {
                 string piece = collapse.BodyOf(i).name;
@@ -3527,6 +3592,263 @@ namespace TheSpaceBetween.Tests
             yield return WaitRealUntil(() => collapse.HasStarted, 3f);
             yield return ReleaseAll();
             Assert.AreEqual(2, collapse.Attempts, "The next attempt starts the collapse again.");
+        }
+
+        // The gaps in collapse order, left to right.
+        private static List<int> GapsOf(BridgeCollapse collapse, out int last)
+        {
+            var gaps = new List<int>();
+            last = -1;
+            for (int i = 0; i < collapse.PieceCount; i++)
+            {
+                if (collapse.KindOf(i) == BridgeCollapse.PieceKind.Gap)
+                {
+                    gaps.Add(i);
+                }
+                else if (collapse.KindOf(i) == BridgeCollapse.PieceKind.Last)
+                {
+                    last = i;
+                }
+            }
+
+            gaps.Sort((a, b) => collapse.LeftOf(a).CompareTo(collapse.LeftOf(b)));
+            return gaps;
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level07_FallingBridge_WalkingThroughTheCollapse_EvenJumpingEveryGap_NeverReachesTheLastSpan()
+        {
+            yield return Load(Level07);
+            BridgeCollapse collapse = TheCollapse();
+            List<int> gaps = GapsOf(collapse, out int last);
+            TeleportToFeet(new Vector3(6.5f, 0f, 0f));
+            yield return WaitReal(0.4f);
+
+            // Walking (no Shift) into the trigger, then jumping every opening as it comes.
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => collapse.HasStarted, 3f);
+            Assert.IsTrue(collapse.HasStarted, "Walking into the trigger starts the collapse too.");
+            float furthest = X;
+            float end = Time.realtimeSinceStartup + 14f;
+            while (Time.realtimeSinceStartup < end && player.transform.position.y > -3f)
+            {
+                furthest = Mathf.Max(furthest, X);
+                bool atEdge = false;
+                foreach (int gap in gaps)
+                {
+                    atEdge |= X >= collapse.LeftOf(gap) - 0.6f && X < collapse.LeftOf(gap);
+                }
+
+                if (atEdge && player.IsGrounded)
+                {
+                    yield return Tap(keyboard.wKey);
+                }
+                else
+                {
+                    yield return null;
+                }
+            }
+
+            yield return ReleaseAll();
+            Assert.Less(player.transform.position.y, -3f, $"A walker falls. At {player.transform.position}; front {collapse.FrontX:F1}; gave way {collapse.GiveWays}");
+            Assert.Less(furthest, collapse.LeftOf(last), $"And never reaches the last span: furthest x {furthest:F1}, last span from {collapse.LeftOf(last):F1}.");
+            yield return WaitRealUntil(() => collapse.State == BridgeCollapse.CollapseState.Waiting && player.IsGrounded && !FacilityUI.Current.IsReturning, 10f);
+            Assert.AreEqual(6.5f, X, 0.6f, $"The run starts again from its start. At {player.transform.position}");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level07_FallingBridge_EasingOffToAWalk_TheSpanUnderThePlayerGivesWay()
+        {
+            yield return Load(Level07);
+            BridgeCollapse collapse = TheCollapse();
+            List<int> gaps = GapsOf(collapse, out _);
+            TeleportToFeet(new Vector3(6.5f, 0f, 0f));
+            yield return WaitReal(0.4f);
+            yield return HoldRun();
+            yield return WaitRealUntil(() => collapse.HasStarted, 3f);
+            Assert.IsTrue(collapse.HasStarted, "Running into the trigger starts the collapse.");
+
+            // Over the first gap at a run, as the run test does.
+            int first = gaps[0];
+            yield return WaitRealUntil(() => X >= collapse.LeftOf(first) - 0.6f || player.transform.position.y < -3f, 6f);
+            yield return Tap(keyboard.wKey);
+            yield return WaitRealUntil(() => (player.IsGrounded && X > collapse.RightOf(first) + 0.3f) || player.transform.position.y < -3f, 3f);
+            Assert.IsTrue(player.IsGrounded && X > collapse.RightOf(first), $"The first gap is cleared at a run. At {player.transform.position}");
+            Assert.AreEqual(0, collapse.GiveWays, "Running never makes the bridge give way.");
+
+            // Then Shift comes off: still moving, but walking.
+            Release(keyboard.leftShiftKey);
+            float eased = Time.realtimeSinceStartup;
+            yield return WaitRealUntil(() => collapse.GiveWays > 0 || player.transform.position.y < -3f, 3f);
+            float after = Time.realtimeSinceStartup - eased;
+            Assert.AreEqual(1, collapse.GiveWays, $"The span under a walker gives way. Walk meter {collapse.WalkMeter:F2}; at {player.transform.position}");
+            Assert.That(after, Is.InRange(collapse.WalkGrace - 0.1f, collapse.WalkGrace + 0.6f), $"About {collapse.WalkGrace:F1} s of walking is allowed: it gave way after {after:F2} s.");
+            yield return WaitRealUntil(() => player.transform.position.y < -3f, 3f);
+            yield return ReleaseAll();
+            Assert.Less(player.transform.position.y, -3f, $"And the walker falls with it. At {player.transform.position}");
+            Assert.Less(X, collapse.RightOf(gaps[1]), $"Well before the next gaps. At {player.transform.position}");
+            yield return WaitRealUntil(() => collapse.State == BridgeCollapse.CollapseState.Waiting, 8f);
+            Assert.AreEqual(0, collapse.Fallen, "The fall puts the bridge back.");
+            Assert.AreEqual(0f, collapse.WalkMeter, 0.001f, "And the walk meter.");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level07_FallingBridge_TheGearTrain_TurnsAsOne_BreaksInStages_StaysOffTheRoute_AndComesBackAfterAFall()
+        {
+            yield return Load(Level07);
+            BridgeCollapse collapse = TheCollapse();
+            FailingMachinery machinery = Object.FindAnyObjectByType<FailingMachinery>(FindObjectsInactive.Include);
+            TransportLine line = Object.FindAnyObjectByType<TransportLine>(FindObjectsInactive.Include);
+            Assert.NotNull(machinery, "The level has its gear train.");
+            Assert.NotNull(line, "And its transport line.");
+            Assert.GreaterOrEqual(machinery.StretchCount, 10, "The train runs the length of the chasm.");
+            for (int i = 1; i < machinery.StretchCount; i++)
+            {
+                Assert.AreEqual(machinery.RightOf(i - 1), machinery.LeftOf(i), 0.01f, $"Stretch {i + 1} carries on where stretch {i} ends.");
+            }
+
+            // Nothing in the machinery can be stood on or run into.
+            int solid = 0;
+            foreach (Collider part in machinery.GetComponentsInChildren<Collider>(true))
+            {
+                solid += part.enabled ? 1 : 0;
+            }
+
+            Assert.AreEqual(0, solid, "No collider in the machinery is on.");
+
+            // Turning as one: every stretch at the same angle, and moving.
+            float start = machinery.AngleOf(0);
+            yield return WaitReal(0.5f);
+            Assert.AreNotEqual(start, machinery.AngleOf(0), "The train turns.");
+            for (int i = 1; i < machinery.StretchCount; i++)
+            {
+                Assert.AreEqual(machinery.AngleOf(0), machinery.AngleOf(i), 0.01f, $"Stretch {i + 1} turns with the rest.");
+            }
+
+            var rest = new List<Vector3>();
+            var parts = new List<Transform>();
+            for (int i = 0; i < machinery.StretchCount; i++)
+            {
+                foreach (Transform part in machinery.RootOf(i))
+                {
+                    parts.Add(part);
+                    rest.Add(part.position);
+                }
+            }
+
+            // The collapse: run in, then stand still and fall with the span.
+            TeleportToFeet(new Vector3(6.5f, 0f, 0f));
+            yield return WaitReal(0.4f);
+            yield return HoldRun();
+            yield return WaitRealUntil(() => collapse.HasStarted, 3f);
+            yield return WaitRealUntil(() => X >= 17f, 2f);
+            yield return ReleaseAll();
+
+            float nearest = float.MaxValue;
+            float backwards = float.MinValue;
+            int brokenWhileStanding = 0;
+            yield return WaitRealUntil(() =>
+            {
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    nearest = Mathf.Min(nearest, parts[i].position.z);
+                    backwards = Mathf.Max(backwards, parts[i].position.z - rest[i].z);
+                }
+
+                brokenWhileStanding = Mathf.Max(brokenWhileStanding, machinery.Broken);
+                return player.transform.position.y < -3f && machinery.Broken > 0;
+            }, 8f);
+            Assert.Greater(brokenWhileStanding, 0, $"A stretch of the train breaks as the front comes on. Front {collapse.FrontX:F1}");
+            Assert.Less(brokenWhileStanding, machinery.StretchCount, "Not all at once: the train fails in stages.");
+            Assert.Greater(nearest, 8f, $"Falling machinery stays deep in the chasm, nearest z {nearest:F1}.");
+            Assert.LessOrEqual(backwards, 0.01f, $"And never moves back into the wall right behind it: {backwards:F2} m at most.");
+
+            yield return WaitRealUntil(() => collapse.State == BridgeCollapse.CollapseState.Waiting && machinery.Broken == 0, 10f);
+            Assert.AreEqual(0, machinery.Broken, "The fall puts the train back.");
+            Assert.AreEqual(0, line.Fallen, "And the line's carriers.");
+            for (int i = 0; i < line.Count; i++)
+            {
+                Assert.IsFalse(line.IsFalling(i) || line.HatchOpen(i), $"Carrier {i + 1} hangs on the rail again, shut.");
+            }
+
+            for (int i = 0; i < parts.Count; i++)
+            {
+                Assert.AreEqual(0f, Vector3.Distance(rest[i], parts[i].position), 0.01f, $"'{parts[i].name}' is back where it was.");
+            }
+
+            yield return WaitReal(0.3f);
+            for (int i = 1; i < machinery.StretchCount; i++)
+            {
+                Assert.AreEqual(machinery.AngleOf(0), machinery.AngleOf(i), 0.01f, $"Stretch {i + 1} turns with the rest again.");
+            }
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level07_FallingBridge_Figures_FallFromTheLineAndFromAbove_SomeLimp_NeverSolid_AndTheNearOneStaysClearOfThePlayer()
+        {
+            yield return Load(Level07);
+            FallingFigures figures = Object.FindAnyObjectByType<FallingFigures>(FindObjectsInactive.Include);
+            Assert.GreaterOrEqual(figures.Moments.Count, 3, "Three near figures are authored.");
+            FallingFigures.ForegroundMoment reveal = null;
+            foreach (FallingFigures.ForegroundMoment moment in figures.Moments)
+            {
+                if (!moment.atCollapse && (reveal == null || moment.atX < reveal.atX))
+                {
+                    reveal = moment;
+                }
+            }
+
+            // Walking over the first mark drops the near figure, on the side away from the player.
+            TeleportToFeet(new Vector3(reveal.atX - 3f, 0f, 0f));
+            yield return WaitReal(0.5f);
+            int near = figures.DroppedForeground;
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => figures.DroppedForeground > near, 3f);
+            Vector3 view = Camera.main.WorldToViewportPoint(player.transform.position + Vector3.up);
+            yield return ReleaseAll();
+            Assert.Greater(figures.DroppedForeground, near, $"Crossing x {reveal.atX} drops a near figure.");
+            Assert.Greater(Mathf.Abs(figures.LastForegroundViewportX - view.x), 0.3f, $"It falls clear of the player: figure at {figures.LastForegroundViewportX:F2} of the frame, player at {view.x:F2}.");
+
+            // For a while: the background figures, watched every frame.
+            float closest = float.MaxValue;
+            float nearDepth = float.MinValue;
+            yield return WaitRealUntil(() =>
+            {
+                foreach (GameObject body in figures.BackgroundFalling())
+                {
+                    closest = Mathf.Min(closest, Mathf.Abs(body.transform.position.z));
+                }
+
+                foreach (GameObject body in figures.ForegroundFalling())
+                {
+                    nearDepth = Mathf.Max(nearDepth, body.transform.position.z);
+                }
+
+                int fromAbove = figures.Dropped - figures.DroppedFromLine - figures.DroppedForeground;
+                return figures.DroppedFromLine > 0 && fromAbove > 0 && figures.DroppedLimp > 0 && figures.DroppedLimp < figures.Dropped && figures.Dropped >= 6;
+            }, 25f);
+            Assert.Greater(figures.DroppedFromLine, 0, "Figures drop out of the line's carriers.");
+            Assert.Greater(figures.Dropped - figures.DroppedFromLine - figures.DroppedForeground, 0, "And into the frame from above.");
+            Assert.Greater(figures.DroppedLimp, 0, "Some fall limp.");
+            Assert.Less(figures.DroppedLimp, figures.Dropped, "Some fall in the freefall pose.");
+            Assert.Greater(closest, 5f, $"No background figure comes near the route: closest |z| {closest:F1}.");
+            Assert.Less(nearDepth, -8f, $"The near figure stays in front of the route: deepest z {nearDepth:F1}.");
+            Assert.Greater(figures.SoundsPlayed, 0, "The figures are heard as they drop.");
+
+            // Every figure, pooled or falling (the Active Area beside them is only the zone they fall in).
+            int bodies = 0;
+            int solid = 0;
+            foreach (Animator body in figures.GetComponentsInChildren<Animator>(true))
+            {
+                bodies++;
+                foreach (Collider part in body.GetComponentsInChildren<Collider>(true))
+                {
+                    solid += part.enabled ? 1 : 0;
+                }
+            }
+
+            Assert.Greater(bodies, 6, "The figures are pooled under the dropper.");
+            Assert.AreEqual(0, solid, "No figure can be touched.");
         }
 
         //==================== PLAYER SOUNDS =====================
@@ -3608,6 +3930,410 @@ namespace TheSpaceBetween.Tests
             yield return ReleaseAll();
             yield return WaitReal(1.2f);
             Assert.IsFalse(sounds.IsSlideSounding, "The scuff is over soon after the slide ends.");
+        }
+
+        [UnityTest]
+        public IEnumerator Level07_ArrivalStair_HoldingRightClimbsFromTheTowerFloorToTheTopLanding()
+        {
+            yield return Load(Level07);
+            SpiralStair stair = Object.FindAnyObjectByType<SpiralStair>();
+            Assert.IsNotNull(stair, "The tower has its spiral stair.");
+            float foot = stair.transform.position.y;
+
+            // On the tower floor left of the foot, holding right walks onto the stair, round behind the column twice and up
+            // onto the top landing. The stair steers the body (the collider), wherever it sits on the player's pivot.
+            PlaceFeet(new Vector3(stair.transform.position.x - 2f, foot, 0f));
+            yield return WaitReal(0.5f);
+            float furthestBack = 0f;
+            float highest = Feet.y;
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() =>
+            {
+                furthestBack = Mathf.Max(furthestBack, Feet.z);
+                highest = Mathf.Max(highest, Feet.y);
+                return !stair.Steering && Feet.y > stair.TopHeight - 0.2f && Feet.x > stair.transform.position.x;
+            }, 15f);
+            yield return ReleaseAll();
+            yield return WaitReal(0.3f);
+            Assert.Greater(furthestBack, 2.5f, $"The climb goes round behind the column. Highest {highest:F2}, feet at {Feet}, {stair.TurnsClimbed:F2} turns up");
+            Assert.AreEqual(stair.TopHeight, Feet.y, 0.2f, $"Holding right climbs all the way to the top landing. Feet at {Feet}, {stair.TurnsClimbed:F2} turns up");
+            Assert.Greater(Feet.x, stair.transform.position.x, $"And steps off onto the landing. Feet at {Feet}");
+            Assert.AreEqual(0f, Feet.z, 0.05f, "Back on the route line.");
+            Assert.IsFalse(stair.Steering, "The stair lets go at the top.");
+        }
+
+        //==================== LEVEL 7: THE FIELD OF FACES =====================
+        // Puts the bottom of the player's collider at a point, wherever the collider sits on the player.
+        private void PlaceFeet(Vector3 feet)
+        {
+            CharacterController body = player.GetComponent<CharacterController>();
+            Teleport(feet + Vector3.up * (body.height * 0.5f + body.skinWidth) - body.center);
+        }
+
+        [UnityTest]
+        public IEnumerator Level07_FieldOfFaces_FromThePlatform_DownTheTerraces_RunningRaisesNoGhosts_UpToTheDoorway()
+        {
+            yield return Load(Level07);
+            PlaytestSession session = Object.FindAnyObjectByType<PlaytestSession>(FindObjectsInactive.Include);
+            Assert.AreEqual(4, session.Sections.Count, "The bridge's three sections, then the Field of Faces: the level ends at its doorway.");
+            Assert.AreEqual("Section 4 Field of Faces", session.Sections[3].name, "The Field of Faces is the checkpoint after the platform.");
+            FaceFieldSteps steps = Object.FindAnyObjectByType<FaceFieldSteps>(FindObjectsInactive.Include);
+            FaceFieldGhosts ghosts = Object.FindAnyObjectByType<FaceFieldGhosts>(FindObjectsInactive.Include);
+            FieldOfFacesAudio chamberAudio = Object.FindAnyObjectByType<FieldOfFacesAudio>(FindObjectsInactive.Include);
+            ExitIntoDaylight ending = Object.FindAnyObjectByType<ExitIntoDaylight>(FindObjectsInactive.Include);
+            int smallPool = ghosts.SmallPoolSize;
+            int largePool = ghosts.LargePoolSize;
+            Assert.AreEqual(4, smallPool, "A small pool of small ghosts, made once.");
+            Assert.AreEqual(2, largePool, "Two large ghosts, made once.");
+            foreach (FaceGhost ghost in ghosts.All)
+            {
+                Assert.AreEqual(0, ghost.GetComponentsInChildren<Collider>(true).Length, $"'{ghost.name}' has nothing to collide with.");
+            }
+
+            PlaceFeet(new Vector3(84f, 12f, 0f));
+            yield return WaitReal(0.5f);
+            Assert.IsTrue(session.Sections[2].Area.Contains(Feet + Vector3.up), $"The run starts on the platform checkpoint. Feet at {Feet}");
+
+            bool fogInside = false;
+            float loudest = 0f;
+            float widest = 0f;
+            float nearestInChamber = float.PositiveInfinity;
+            yield return HoldRun();
+            float started = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - started < 45f && !ending.Played && Feet.y > -5f)
+            {
+                if (X > 140f && X < 290f)
+                {
+                    fogInside |= RenderSettings.fog;
+                    loudest = Mathf.Max(loudest, chamberAudio.Envelope);
+                    if (X > 150f && X < 280f)
+                    {
+                        nearestInChamber = Mathf.Min(nearestInChamber, -Camera.main.transform.position.z);
+                    }
+                }
+
+                if (X > 305f && X < 331f)
+                {
+                    widest = Mathf.Max(widest, -Camera.main.transform.position.z);
+                }
+
+                yield return null;
+            }
+
+            yield return ReleaseAll();
+            Assert.IsTrue(ending.Played, $"Through the passage and down the terraces, the run ends where the ending takes over. Feet at {Feet}");
+            Assert.That(Feet.x, Is.InRange(314f, 328f), $"It takes over on the last floor before the doorway. Feet at {Feet}");
+            Assert.Greater(Feet.y, 2.5f, $"On the floor, not under it. Feet at {Feet}");
+            Assert.AreEqual(3, steps.HeavyLandings, "Each of the three drops is a heavy landing, measured from the real fall.");
+            Assert.AreEqual(0, ghosts.LargeRisen, "Running off the drops is not a jump: no large ghost.");
+            Assert.AreEqual(0, ghosts.SmallRisen, "Walking and running raise no ghosts: they come only with a jump.");
+            Assert.Greater(nearestInChamber, 44f, $"Across the chamber the camera stands well back. Nearest {nearestInChamber:F1} m");
+            Assert.LessOrEqual(ghosts.MostAtOnce, smallPool + largePool, "Never more ghosts than the pools hold.");
+            Assert.AreEqual(smallPool, ghosts.SmallPoolSize, "The small pool never grows.");
+            Assert.AreEqual(largePool, ghosts.LargePoolSize, "The large pool never grows.");
+            Assert.IsTrue(fogInside, "The chamber stands in fog.");
+            Assert.Greater(loudest, 0.99f, "The chamber's sound is fully in across the field.");
+            Assert.Greater(widest, 50f, $"Near the doorway the view pulls far back: the protagonist is small. Camera {widest:F1} m away");
+        }
+
+        [UnityTest]
+        public IEnumerator Level07_FieldOfFaces_GhostsRiseOnlyWithAJump_ALargeOneOnlyWhenAJumpEndsInADrop_NeverBlock_AndTheCheckpointClearsThem()
+        {
+            yield return Load(Level07);
+            PlaytestSession session = Object.FindAnyObjectByType<PlaytestSession>(FindObjectsInactive.Include);
+            RoomReset field = session.Sections[3];
+            FaceFieldSteps steps = Object.FindAnyObjectByType<FaceFieldSteps>(FindObjectsInactive.Include);
+            FaceFieldGhosts ghosts = Object.FindAnyObjectByType<FaceFieldGhosts>(FindObjectsInactive.Include);
+
+            // Walking raises no ghost.
+            PlaceFeet(new Vector3(184f, 9f, 0f));
+            yield return WaitReal(0.8f);
+            int small = ghosts.SmallRisen;
+            int large = ghosts.LargeRisen;
+            int stepsBefore = steps.Steps;
+            Press(keyboard.dKey);
+            yield return WaitReal(1.5f);
+            yield return ReleaseAll();
+            yield return WaitReal(0.3f);
+            Assert.Greater(steps.Steps, stepsBefore + 2, "Footsteps on the field are heard.");
+            Assert.AreEqual(small, ghosts.SmallRisen, "Walking raises no ghost.");
+
+            // An ordinary jump on the walkway raises a small ghost at the take-off; its landing is not heavy.
+            int jumps = steps.Jumps;
+            int landings = steps.Landings;
+            int heavy = steps.HeavyLandings;
+            yield return Tap(keyboard.wKey);
+            yield return WaitRealUntil(() => steps.Landings > landings, 3f);
+            Assert.AreEqual(jumps + 1, steps.Jumps, "The jump is heard.");
+            Assert.AreEqual(small + 1, ghosts.SmallRisen, "The jump raises one small ghost.");
+            Assert.AreEqual(landings + 1, steps.Landings, $"The jump lands. Fall {player.LastFallHeight:F2}");
+            Assert.AreEqual(heavy, steps.HeavyLandings, $"A jump on the flat is not heavy. Fall {player.LastFallHeight:F2}");
+            Assert.AreEqual(large, ghosts.LargeRisen, "No large ghost for an ordinary landing.");
+
+            // Falling four and a half metres without a jump is a heavy landing, but raises nothing.
+            yield return WaitReal(0.5f);
+            PlaceFeet(new Vector3(192f, 9f + 4.5f, 0f));
+            yield return WaitRealUntil(() => steps.HeavyLandings > heavy, 3f);
+            Assert.AreEqual(heavy + 1, steps.HeavyLandings, $"The fall is a heavy landing. Fall {player.LastFallHeight:F2}");
+            Assert.AreEqual(small + 1, ghosts.SmallRisen, "A fall without a jump raises no small ghost.");
+            Assert.AreEqual(large, ghosts.LargeRisen, "Nor a large one.");
+
+            // A jump down the drop to the next terrace ends in a heavy landing: a small ghost at the take-off, a large one behind the landing.
+            yield return WaitReal(0.5f);
+            PlaceFeet(new Vector3(221f, 9f, 0f));
+            yield return WaitReal(0.8f);
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => X > 225.5f, 4f);
+            yield return Tap(keyboard.wKey);
+            yield return WaitRealUntil(() => steps.HeavyLandings > heavy + 1, 4f);
+            yield return ReleaseAll();
+            Assert.AreEqual(heavy + 2, steps.HeavyLandings, $"The jump down the drop lands heavily. Fall {player.LastFallHeight:F2}, feet at {Feet}");
+            Assert.AreEqual(small + 2, ghosts.SmallRisen, "The take-off raises a small ghost.");
+            Assert.AreEqual(large + 1, ghosts.LargeRisen, "The heavy landing at the end of a jump raises a large ghost.");
+            FaceGhost risen = null;
+            foreach (FaceGhost ghost in ghosts.All)
+            {
+                if (ghost.IsShowing && ghost.name.StartsWith("Large"))
+                {
+                    risen = ghost;
+                }
+            }
+
+            Assert.IsNotNull(risen, "A large ghost is showing.");
+            Assert.Greater(risen.transform.position.z, 2f, "It rises behind the route, never on it.");
+            Assert.AreEqual(0, risen.GetComponentsInChildren<Collider>(true).Length, "It has nothing to collide with.");
+
+            // Walking on past it: nothing stops the player, nothing hurts.
+            yield return WaitReal(0.6f);
+            float before = X;
+            Press(keyboard.dKey);
+            yield return WaitReal(1.5f);
+            yield return ReleaseAll();
+            Assert.Greater(X, before + 2f, $"The player walks on. From {before} to {X}");
+            Assert.IsFalse(FacilityUI.Current.IsReturning, "No return to a checkpoint: a ghost never harms.");
+            yield return WaitRealUntil(() => !risen.IsShowing, risen.Duration + 2f);
+            Assert.IsFalse(risen.IsShowing, "The ghost fades and goes by itself.");
+
+            // The checkpoint clears any ghost still rising and puts the player at the chamber's entrance.
+            yield return WaitRealUntil(() => player.IsGrounded, 2f);
+            yield return Tap(keyboard.wKey);
+            yield return WaitRealUntil(() => ghosts.Showing > 0, 3f);
+            Assert.Greater(ghosts.Showing, 0, "Another jump, another ghost.");
+            field.ResetRoom();
+            Assert.AreEqual(0, ghosts.Showing, "A reset clears the ghosts.");
+            Assert.Less(Vector3.Distance(Feet, new Vector3(121f, 12f, 0f)), 0.2f, $"The reset returns the player to the chamber's entrance. Feet at {Feet}");
+            yield return WaitReal(0.5f);
+            Assert.AreEqual(2, ghosts.LargePoolSize, "Still the same two large ghosts.");
+            Assert.Greater(Feet.y, 11.5f, $"And the player stays on the floor there. Feet at {Feet}");
+        }
+
+        [UnityTest]
+        public IEnumerator Level07_FieldOfFaces_EverySecondStepRaisesAWaveOfSkulls_JumpsMakeNoSmoke()
+        {
+            yield return Load(Level07);
+            PlaytestSession session = Object.FindAnyObjectByType<PlaytestSession>(FindObjectsInactive.Include);
+            FaceFieldSteps steps = Object.FindAnyObjectByType<FaceFieldSteps>(FindObjectsInactive.Include);
+            FaceFieldSkulls skulls = Object.FindAnyObjectByType<FaceFieldSkulls>(FindObjectsInactive.Include);
+            TraversalEffects effects = player.GetComponent<TraversalEffects>();
+            Assert.IsNotNull(skulls, "The field has its step skulls.");
+            Assert.AreEqual(2, skulls.StepsPerWave, "A wave on every second step.");
+            Assert.AreEqual("FOF_GhostSkull", skulls.Skulls.GetComponent<ParticleSystemRenderer>().sharedMaterial.mainTexture.name, "The particles are skulls.");
+            Assert.AreEqual(2, skulls.QuietOnField.Count, "The player's jump and landing dust are kept quiet on the field.");
+            Assert.IsFalse(GameObject.Find("Jump Burst"), "The field's own landing burst is gone.");
+
+            // Off the field (on the platform) the player's own dust shows as everywhere else.
+            PlaceFeet(new Vector3(84f, 12f, 0f));
+            yield return WaitReal(0.5f);
+            Assert.IsFalse(skulls.PlayerDustQuiet, "Off the field the player's dust is left alone.");
+            foreach (ParticleSystem dust in skulls.QuietOnField)
+            {
+                Assert.IsTrue(dust.GetComponent<ParticleSystemRenderer>().enabled, $"'{dust.name}' shows off the field.");
+            }
+
+            // Walking along the walkway: a wave on every second footstep, never on the others, low over the floor.
+            float floor = 9f;
+            float highest = 0f;
+            float lowest = float.PositiveInfinity;
+            var particles = new ParticleSystem.Particle[skulls.Skulls.main.maxParticles];
+            PlaceFeet(new Vector3(186f, floor, 0f));
+            yield return WaitReal(0.8f);
+            Assert.IsTrue(skulls.PlayerDustQuiet, "On the field the player's dust is kept quiet.");
+            int stepsBefore = skulls.StepsCounted;
+            int wavesBefore = skulls.Waves;
+            Press(keyboard.dKey);
+            float started = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - started < 2.5f)
+            {
+                int n = skulls.Skulls.GetParticles(particles);
+                for (int i = 0; i < n; i++)
+                {
+                    highest = Mathf.Max(highest, particles[i].position.y - floor);
+                    lowest = Mathf.Min(lowest, particles[i].position.y - floor);
+                }
+
+                yield return null;
+            }
+
+            yield return ReleaseAll();
+            yield return WaitReal(0.5f);
+            int walked = skulls.StepsCounted - stepsBefore;
+            Assert.GreaterOrEqual(walked, 4, $"Footsteps on the field are heard. Steps {walked}");
+            Assert.AreEqual(steps.Steps, skulls.StepsCounted, "Every footstep on the field is counted.");
+            Assert.AreEqual(skulls.StepsCounted / 2 - stepsBefore / 2, skulls.Waves - wavesBefore, $"One wave for every second step. Steps {walked}, waves {skulls.Waves - wavesBefore}");
+            Assert.GreaterOrEqual(skulls.LastWaveSkulls, 3, "A wave is a row of skulls.");
+            Assert.Greater(highest, 0f, "The skulls are seen.");
+            Assert.Greater(lowest, 0f, $"They rise from the floor, not under it. Lowest {lowest:F2}");
+            Assert.Less(highest, 1.2f, $"They stay close to the floor. Highest {highest:F2}");
+            float waveLow = float.PositiveInfinity;
+            float waveHigh = float.NegativeInfinity;
+            for (float x = 186f; x < 190f; x += 0.1f)
+            {
+                waveLow = Mathf.Min(waveLow, skulls.WaveAt(x));
+                waveHigh = Mathf.Max(waveHigh, skulls.WaveAt(x));
+            }
+
+            Assert.Greater(waveHigh - waveLow, 0.15f, $"Their heights follow a wave along the floor. Low {waveLow:F2}, high {waveHigh:F2}");
+            Assert.Greater(waveLow, 0f, "The wave never dips under the floor.");
+            Assert.LessOrEqual(skulls.Skulls.particleCount, skulls.Skulls.main.maxParticles, "They never grow past their limit.");
+
+            // A standing jump: no skulls, no smoke shown, from the field or from the player.
+            yield return WaitReal(2f);
+            int waves = skulls.Waves;
+            int jumpBursts = effects.JumpBursts;
+            int landings = steps.Landings;
+            yield return Tap(keyboard.wKey);
+            yield return WaitReal(0.1f);
+            foreach (ParticleSystem dust in skulls.QuietOnField)
+            {
+                Assert.IsFalse(dust.GetComponent<ParticleSystemRenderer>().enabled, $"'{dust.name}' is not shown on the field.");
+            }
+
+            yield return WaitRealUntil(() => steps.Landings > landings, 3f);
+            Assert.AreEqual(landings + 1, steps.Landings, "The jump lands.");
+            Assert.AreEqual(jumpBursts + 1, effects.JumpBursts, "The player's own effects still run as always; they are only not shown here.");
+            Assert.AreEqual(waves, skulls.Waves, "A jump raises no skulls.");
+
+            // Leaving the field shows the player's dust again, cleared.
+            PlaceFeet(new Vector3(84f, 12f, 0f));
+            yield return WaitReal(0.5f);
+            Assert.IsFalse(skulls.PlayerDustQuiet, "Off the field again, the player's dust shows.");
+            foreach (ParticleSystem dust in skulls.QuietOnField)
+            {
+                Assert.IsTrue(dust.GetComponent<ParticleSystemRenderer>().enabled, $"'{dust.name}' shows again.");
+            }
+
+            // The checkpoint clears the skulls and starts counting again.
+            PlaceFeet(new Vector3(186f, floor, 0f));
+            yield return WaitReal(0.3f);
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => skulls.Skulls.particleCount > 0, 3f);
+            yield return ReleaseAll();
+            session.Sections[3].ResetRoom();
+            Assert.AreEqual(0, skulls.Skulls.particleCount, "A reset clears the skulls.");
+            Assert.AreEqual(0, skulls.PendingSkulls, "And any still to come.");
+            Assert.AreEqual(0, skulls.StepsCounted, "And starts counting steps again.");
+        }
+
+        //==================== LEVEL 7: THE EXIT INTO DAYLIGHT =====================
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level07_TheEnd_TheShutterRisesByItself_DaylightComesIn_TheProtagonistWalksOut_AsTheCameraPullsBack()
+        {
+            yield return Load(Level07);
+            ExitIntoDaylight ending = Object.FindAnyObjectByType<ExitIntoDaylight>(FindObjectsInactive.Include);
+            Assert.NotNull(ending, "Level 7 ends at the Field of Faces doorway.");
+            AccessDoor door = ending.Door;
+            LevelExit exit = Object.FindAnyObjectByType<LevelExit>(FindObjectsInactive.Include);
+            PlaytestSession session = Object.FindAnyObjectByType<PlaytestSession>(FindObjectsInactive.Include);
+            FieldOfFacesAudio chamberAudio = Object.FindAnyObjectByType<FieldOfFacesAudio>(FindObjectsInactive.Include);
+            Animator animator = player.GetComponentInChildren<Animator>();
+            Camera view = Camera.main;
+            foreach (string room in new[] { "Room 3 Shaft", "Room 4 Collapse Run", "Room 5 Maintenance Opening" })
+            {
+                GameObject off = FindNamed(room);
+                Assert.IsTrue(off == null || !off.activeInHierarchy, $"'{room}' is switched off: nothing comes after the doorway.");
+            }
+
+            Assert.AreEqual("L08_Exterior", exit.NextScene, "The way out leads on to the exterior.");
+            Assert.IsTrue(exit.BrightTransition, "Through the pale transition.");
+            Assert.Greater(exit.transform.position.x, ending.StopAt.position.x + 10f, "The exit is outside, past the doorway.");
+            Assert.AreEqual(AccessDoor.DoorState.Closed, door.State, "The shutter is down.");
+
+            // Running up to the doorway: the ending takes over, the shutter rises and the light comes with it.
+            PlaceFeet(new Vector3(300f, 3f, 0f));
+            yield return WaitReal(1f);
+            Assert.AreEqual(0f, ending.Daylight, 0.001f, "While the shutter is down there is no daylight.");
+            yield return HoldRun();
+            yield return WaitRealUntil(() => ending.Played, 8f);
+            yield return ReleaseAll();
+            Assert.IsTrue(ending.Played, $"Running up to the doorway starts the ending. Feet at {Feet}");
+            Assert.IsTrue(FacilityUI.Current.IsCutscene && !player.enabled, "Control is taken, as in the other cutscenes.");
+            yield return WaitRealUntil(() => ending.Stage == "Watching", 6f);
+            Assert.AreEqual("Watching", ending.Stage);
+            Assert.AreEqual(ending.StopAt.position.x, X, 0.1f, "Even from a run, the protagonist slows to a stop at the same place.");
+            Assert.AreNotEqual(AccessDoor.DoorState.Closed, door.State, "The shutter rises by itself.");
+            float lightThen = ending.Daylight;
+            yield return WaitReal(0.5f);
+            Assert.Greater(ending.Daylight, lightThen, "The daylight comes in as the shutter rises.");
+
+            // A restart of the section during the ending puts all of it back.
+            session.Sections[3].ResetRoom();
+            yield return null;
+            Assert.AreEqual("Waiting", ending.Stage, "A reset puts the ending back.");
+            Assert.AreEqual(AccessDoor.DoorState.Closed, door.State, "The shutter is down again.");
+            Assert.AreEqual(0f, ending.Daylight, 0.001f, "The light is out again.");
+            Assert.IsTrue(player.enabled && !FacilityUI.Current.IsCutscene, "Control is back.");
+            Assert.IsFalse(ending.ExitCamera.enabled, "The gameplay camera is back.");
+
+            // Walking up this time: the whole ending, to the level's exit.
+            PlaceFeet(new Vector3(305f, 3f, 0f));
+            yield return WaitReal(1f);
+            Quaternion angle = view.transform.rotation;
+            float fov = view.fieldOfView;
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => ending.Played, 10f);
+            yield return ReleaseAll();
+            Assert.IsTrue(ending.Played, $"Walking up starts it too. Feet at {Feet}");
+            float doorWhenWalking = -1f;
+            float lowest = float.PositiveInfinity;
+            float highest = float.NegativeInfinity;
+            float fastest = 0f;
+            float lastZ = view.transform.position.z;
+            bool cameCloser = false;
+            bool turned = false;
+            yield return WaitRealUntil(() =>
+            {
+                if (ending.Stage == "Walking Out" || ending.Stage == "Outside")
+                {
+                    if (doorWhenWalking < 0f)
+                    {
+                        doorWhenWalking = ending.DoorOpen;
+                    }
+
+                    lowest = Mathf.Min(lowest, Feet.y);
+                    highest = Mathf.Max(highest, Feet.y);
+                    fastest = Mathf.Max(fastest, animator.GetFloat("Speed"));
+                }
+
+                float z = view.transform.position.z;
+                cameCloser |= ending.Pulled > 0f && z > lastZ + 0.01f;
+                lastZ = z;
+                turned |= Quaternion.Angle(angle, view.transform.rotation) > 0.01f || Mathf.Abs(view.fieldOfView - fov) > 0.01f;
+                return ending.Finished;
+            }, 45f);
+            Assert.IsTrue(ending.Finished, $"The ending plays through. Stage {ending.Stage}, feet at {Feet}");
+            Assert.AreEqual(ending.WalkTo.position.x, X, 0.1f, "The protagonist walks out into the light and stops.");
+            Assert.GreaterOrEqual(doorWhenWalking, 0.5f, "They walk only once the shutter is well up.");
+            Assert.AreEqual(1f, ending.DoorOpen, 0.001f, "The shutter is fully up.");
+            Assert.AreEqual(1f, ending.Daylight, 0.001f, "The daylight is fully in.");
+            Assert.GreaterOrEqual(door.MovementSoundsPlayed, 1, "The shutter sounds as it rises.");
+            Assert.That(fastest, Is.InRange(1.4f, 1.7f), "They walk out at the walk clip's own pace.");
+            Assert.Less(highest - lowest, 0.05f, $"The feet stay on the floor all the way out: no float, no drop. {lowest:F3} to {highest:F3}");
+            Assert.AreEqual(ending.PullBack, ending.Pulled, 0.05f, "The camera has pulled back the whole way.");
+            Assert.IsFalse(cameCloser, "The pull back only ever moves away.");
+            Assert.IsFalse(turned, "The camera never turns or zooms: it stays side-on.");
+            Assert.AreEqual(0f, chamberAudio.Envelope, 0.01f, "The chamber's sound has faded behind them.");
+            yield return WaitRealUntil(() => exit.Used, 3f);
+            Assert.IsTrue(exit.Used, "Then the level ends through its exit.");
         }
 
         //==================== LEVEL 8 =====================
