@@ -3208,18 +3208,53 @@ namespace TheSpaceBetween.Tests
             Press(keyboard.dKey);
             float furthestBack = 0f;
             PlayerSounds sounds = player.GetComponentInChildren<PlayerSounds>();
+            StairClimbOut climbOut = Object.FindAnyObjectByType<StairClimbOut>(FindObjectsInactive.Include);
+            Assert.IsNotNull(climbOut, "The end of the stair is a cutscene.");
             bool metalStep = false;
+            float takenAtTurns = -1f;
+            bool cutsceneBeforeExit = false;
+            Transform view = Camera.main.transform;
+            Vector3 cameraAtTakeover = Vector3.zero;
+            float feetAtTakeover = 0f;
+            float takenAt = -1f;
+            float cameraDrift = 0f;
             yield return WaitRealUntil(() =>
             {
                 furthestBack = Mathf.Max(furthestBack, player.transform.position.z);
                 metalStep |= stair.Steering && sounds.LastClip != null && sounds.LastSurface != null && sounds.LastClip.name.StartsWith("FS_Metal");
+                if (takenAtTurns < 0f && climbOut.Played)
+                {
+                    takenAtTurns = stair.TurnsClimbed;
+                    takenAt = Time.realtimeSinceStartup;
+                    cameraAtTakeover = view.position;
+                    feetAtTakeover = player.transform.position.y;
+                }
+
+                if (takenAt >= 0f)
+                {
+                    cameraDrift = Mathf.Max(cameraDrift, Vector3.Distance(view.position, cameraAtTakeover));
+                }
+
+                cutsceneBeforeExit |= climbOut.Played && !exit.Used && FacilityUI.Current.IsCutscene && !player.enabled;
                 return exit.Used;
-            }, 15f);
+            }, 20f);
             yield return ReleaseAll();
             Assert.IsTrue(exit.Used, $"Holding right climbs the stair to the way out. At {player.transform.position}, {stair.TurnsClimbed:F2} turns up");
             Assert.Greater(furthestBack, 2.5f, "The climb goes round behind the column.");
             Assert.IsTrue(metalStep, "The steel treads ring under the feet (the stair's metal steps).");
             Assert.Greater(player.transform.position.y, stair.TopHeight, "The way out is reached at the top.");
+
+            // Near the top the cutscene takes over: the camera stays where it is while the protagonist walks on up the
+            // stair, and the way out at the top hands over to the Ascent with them still walking.
+            Assert.IsTrue(cutsceneBeforeExit, "Control is taken (a cutscene) before the way out.");
+            Assert.AreEqual(climbOut.StartAtTurns, takenAtTurns, 0.2f, "It takes over near the end of the stair.");
+            Assert.IsTrue(climbOut.Finished, $"The cutscene has handed over to the way out. Stage {climbOut.Stage}");
+            Assert.IsTrue(climbOut.HoldCamera != null && climbOut.HoldCamera.enabled, "The still camera has taken over.");
+            Assert.Greater(player.transform.position.y - feetAtTakeover, 1.5f, $"They walk on up the stair. Risen {player.transform.position.y - feetAtTakeover:F2} m");
+            Assert.Less(cameraDrift, 0.6f, $"The camera stays where it was. It moved {cameraDrift:F2} m while they climbed {player.transform.position.y - feetAtTakeover:F2} m");
+            float xAtExit = player.transform.position.x;
+            yield return WaitReal(0.4f);
+            Assert.Greater(player.transform.position.x, xAtExit + 0.3f, "They keep walking as the Ascent loads.");
             yield return WaitRealUntil(() => FacilityUI.Current.LoadingVisible, 2f);
             Assert.IsTrue(FacilityUI.Current.LoadingVisible, "The loading screen comes up.");
             Assert.AreEqual("", FacilityUI.Current.LoadingMessage, "The loading screen is blank.");
@@ -3333,6 +3368,16 @@ namespace TheSpaceBetween.Tests
 
         //==================== LEVEL 7: THE FALLING BRIDGE =====================
         private static BridgeCollapse TheCollapse() => Object.FindAnyObjectByType<BridgeCollapse>(FindObjectsInactive.Include);
+        private const string L07Encounter = "Drone Encounter (two drones collide, the bridge breaks; once per level load)";
+        private const string L07EncounterTrigger = "Encounter Trigger (walking past the observation point, first metres of Span C1)";
+        private const string L07Music = "L07 Music (Trailer and chase music, from the walk-in to the upper platform)";
+
+        // The drone encounter plays once per level load. A test of the collapse itself starts as a retry after a fall does:
+        // with the encounter used up, the Collapse Trigger starts the collapse.
+        private static void SkipTheDroneEncounter()
+        {
+            FindNamed(L07EncounterTrigger).SetActive(false);
+        }
 
         [UnityTest, Timeout(90000)]
         public IEnumerator Level07_FallingBridge_ArrivingAtTheStart_PlaysTheWalkIn_TheTowerDoorLocksBehind_AndTheRevealIsWide()
@@ -3366,7 +3411,7 @@ namespace TheSpaceBetween.Tests
             yield return WaitReal(1f);
             float revealDistance = -Camera.main.transform.position.z;
             Assert.Greater(revealDistance, 36f, $"Wide for the reveal. Camera at {Camera.main.transform.position}");
-            TeleportToFeet(new Vector3(9f, 0f, 0f));
+            TeleportToFeet(new Vector3(-15f, 0f, 0f));
             yield return WaitReal(3f);
             float runDistance = -Camera.main.transform.position.z;
             Assert.Less(runDistance, revealDistance - 4f, $"Closer for the run. Camera at {Camera.main.transform.position}");
@@ -3432,11 +3477,12 @@ namespace TheSpaceBetween.Tests
                 }
             }
 
-            Assert.AreEqual(4, gaps.Count, "Four gaps open ahead of the run.");
+            Assert.AreEqual(6, gaps.Count, "Six gaps open ahead of the run.");
             Assert.GreaterOrEqual(last, 0, "The bridge has a last span.");
             gaps.Sort((a, b) => collapse.LeftOf(a).CompareTo(collapse.LeftOf(b)));
 
-            TeleportToFeet(new Vector3(6.5f, 0f, 0f));
+            TeleportToFeet(new Vector3(-17.5f, 0f, 0f));
+            SkipTheDroneEncounter();
             yield return WaitReal(0.5f);
             yield return HoldRun();
             yield return WaitRealUntil(() => collapse.HasStarted, 3f);
@@ -3556,7 +3602,8 @@ namespace TheSpaceBetween.Tests
             yield return Load(Level07);
             BridgeCollapse collapse = TheCollapse();
             FallingFigures figures = Object.FindAnyObjectByType<FallingFigures>(FindObjectsInactive.Include);
-            TeleportToFeet(new Vector3(6.5f, 0f, 0f));
+            TeleportToFeet(new Vector3(-17.5f, 0f, 0f));
+            SkipTheDroneEncounter();
             yield return WaitReal(0.4f);
             Assert.AreEqual(0, figures.DroppedForeground, "Arriving past the reveal's marks, not walking over them, drops no near figure.");
             yield return HoldRun();
@@ -3564,7 +3611,7 @@ namespace TheSpaceBetween.Tests
             Assert.IsTrue(collapse.HasStarted, "Running into the trigger starts the collapse.");
             Assert.AreEqual(1, collapse.Attempts);
             Assert.AreEqual(1, figures.DroppedForeground, "A near figure falls at the impact.");
-            yield return WaitRealUntil(() => X >= 17f, 2f);
+            yield return WaitRealUntil(() => X >= -7f, 2f);
             yield return ReleaseAll();
 
             // Standing on the span ahead of the impact: the front comes on, the span falls, and so does the player.
@@ -3575,7 +3622,7 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual(BridgeCollapse.CollapseState.Waiting, collapse.State, "The fall puts the bridge back.");
             yield return WaitRealUntil(() => player.IsGrounded && !FacilityUI.Current.IsReturning, 6f);
             yield return WaitReal(0.3f);
-            Assert.AreEqual(6.5f, X, 0.6f, $"The run starts again from its start. At {player.transform.position}");
+            Assert.AreEqual(-17.5f, X, 0.6f, $"The run starts again from its start. At {player.transform.position}");
             Assert.AreEqual(0, collapse.Fallen, "Nothing is down.");
             yield return WaitReal(0.7f);
             Assert.AreEqual(1, figures.DroppedForeground, "The restart drops no near figure: only crossing a mark does.");
@@ -3621,7 +3668,8 @@ namespace TheSpaceBetween.Tests
             yield return Load(Level07);
             BridgeCollapse collapse = TheCollapse();
             List<int> gaps = GapsOf(collapse, out int last);
-            TeleportToFeet(new Vector3(6.5f, 0f, 0f));
+            TeleportToFeet(new Vector3(-17.5f, 0f, 0f));
+            SkipTheDroneEncounter();
             yield return WaitReal(0.4f);
 
             // Walking (no Shift) into the trigger, then jumping every opening as it comes.
@@ -3653,7 +3701,7 @@ namespace TheSpaceBetween.Tests
             Assert.Less(player.transform.position.y, -3f, $"A walker falls. At {player.transform.position}; front {collapse.FrontX:F1}; gave way {collapse.GiveWays}");
             Assert.Less(furthest, collapse.LeftOf(last), $"And never reaches the last span: furthest x {furthest:F1}, last span from {collapse.LeftOf(last):F1}.");
             yield return WaitRealUntil(() => collapse.State == BridgeCollapse.CollapseState.Waiting && player.IsGrounded && !FacilityUI.Current.IsReturning, 10f);
-            Assert.AreEqual(6.5f, X, 0.6f, $"The run starts again from its start. At {player.transform.position}");
+            Assert.AreEqual(-17.5f, X, 0.6f, $"The run starts again from its start. At {player.transform.position}");
         }
 
         [UnityTest, Timeout(90000)]
@@ -3662,7 +3710,8 @@ namespace TheSpaceBetween.Tests
             yield return Load(Level07);
             BridgeCollapse collapse = TheCollapse();
             List<int> gaps = GapsOf(collapse, out _);
-            TeleportToFeet(new Vector3(6.5f, 0f, 0f));
+            TeleportToFeet(new Vector3(-17.5f, 0f, 0f));
+            SkipTheDroneEncounter();
             yield return WaitReal(0.4f);
             yield return HoldRun();
             yield return WaitRealUntil(() => collapse.HasStarted, 3f);
@@ -3737,11 +3786,12 @@ namespace TheSpaceBetween.Tests
             }
 
             // The collapse: run in, then stand still and fall with the span.
-            TeleportToFeet(new Vector3(6.5f, 0f, 0f));
+            TeleportToFeet(new Vector3(-17.5f, 0f, 0f));
+            SkipTheDroneEncounter();
             yield return WaitReal(0.4f);
             yield return HoldRun();
             yield return WaitRealUntil(() => collapse.HasStarted, 3f);
-            yield return WaitRealUntil(() => X >= 17f, 2f);
+            yield return WaitRealUntil(() => X >= -7f, 2f);
             yield return ReleaseAll();
 
             float nearest = float.MaxValue;
@@ -3849,6 +3899,245 @@ namespace TheSpaceBetween.Tests
 
             Assert.Greater(bodies, 6, "The figures are pooled under the dropper.");
             Assert.AreEqual(0, solid, "No figure can be touched.");
+        }
+
+        //==================== LEVEL 7: THE DRONE ENCOUNTER =====================
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level07_DroneEncounter_PastTheObservationPoint_TwoDronesCollide_FlyPast_BreakTheBridgeAtItsStart_AndTheRunCarriesOnToTheCheckpoint()
+        {
+            yield return Load(Level07);
+            BridgeCollapse collapse = TheCollapse();
+            List<int> gaps = GapsOf(collapse, out int last);
+            GameObject encounter = FindNamed(L07Encounter);
+            Assert.NotNull(encounter, "L07 has the drone encounter.");
+            var director = encounter.GetComponent<UnityEngine.Playables.PlayableDirector>();
+            GameObject droneA = encounter.transform.Find("Drone A Rig (animated)/Drone A").gameObject;
+            GameObject droneB = encounter.transform.Find("Drone B Rig (animated)/Drone B").gameObject;
+            GameObject collapseTrigger = FindNamed("Collapse Trigger");
+            AudioSource music = FindNamed(L07Music).GetComponent<AudioSource>();
+            Transform chest = player.transform;
+            foreach (Transform bone in player.GetComponentsInChildren<Transform>(true))
+            {
+                if (bone.name == "mixamorig:Spine2")
+                {
+                    chest = bone;
+                }
+            }
+
+            int start = 0;
+            for (int i = 1; i < collapse.PieceCount; i++)
+            {
+                if (collapse.LeftOf(i) < collapse.LeftOf(start))
+                {
+                    start = i;
+                }
+            }
+
+            // The suspense music is on from the start of the level, from its quiet opening.
+            Assert.IsTrue(music.isPlaying, "The suspense music plays from the start of L07.");
+            Assert.Less(music.time, 30f, $"From its quiet opening: {music.time:F1} s in.");
+            Assert.IsFalse(droneA.activeSelf || droneB.activeSelf, "No drone is out before the encounter.");
+
+            // Running past the observation point: the encounter takes over as a cutscene.
+            TeleportToFeet(new Vector3(-17.5f, 0f, 0f));
+            yield return WaitReal(0.4f);
+            Assert.AreNotEqual(UnityEngine.Playables.PlayState.Playing, director.state, "Standing by the observation point plays nothing.");
+            yield return HoldRun();
+            yield return WaitRealUntil(() => director.state == UnityEngine.Playables.PlayState.Playing, 3f);
+            Assert.AreEqual(UnityEngine.Playables.PlayState.Playing, director.state, $"Running past the observation point plays the encounter. At {player.transform.position}");
+            Assert.That(X, Is.InRange(-13.5f, -11f), "It starts on the first metres of the run, before the Collapse Trigger.");
+            Assert.IsTrue(FacilityUI.Current.IsCutscene && player.ControlLocked, "As a cutscene: the protagonist stops and waits.");
+            Assert.AreEqual(BridgeCollapse.CollapseState.Waiting, collapse.State, "The bridge still stands as the drones come in.");
+
+            float closestPair = float.MaxValue;
+            double closestPairAt = -1.0;
+            float closestToProtagonist = float.MaxValue;
+            bool flewPast = false;
+            bool hunting = false;
+            bool triggerStayedOff = true;
+            double brokeAt = -1.0;
+            float dronesAtBreak = float.MinValue;
+            float musicAfterHit = -1f;
+            float shakeOnReturn = 0f;
+            double controlBackAt = -1.0;
+            var cameras = new HashSet<string>();
+            GameObject[] drones = { droneA, droneB };
+            yield return WaitRealUntil(() =>
+            {
+                bool playing = director.state == UnityEngine.Playables.PlayState.Playing;
+                double t = director.time;
+                string live = ActiveCamera();
+                if (live != null)
+                {
+                    cameras.Add(live);
+                }
+
+                if (droneA.activeInHierarchy && droneB.activeInHierarchy)
+                {
+                    float pair = Vector3.Distance(droneA.transform.position, droneB.transform.position);
+                    if (pair < closestPair)
+                    {
+                        closestPair = pair;
+                        closestPairAt = t;
+                    }
+                }
+
+                foreach (GameObject drone in drones)
+                {
+                    if (drone.activeInHierarchy)
+                    {
+                        closestToProtagonist = Mathf.Min(closestToProtagonist, Vector3.Distance(drone.transform.position, chest.position));
+                        flewPast |= drone.transform.position.x < X - 3f;
+                        hunting |= drone.GetComponent<SecurityDrone>().enabled;
+                    }
+                }
+
+                // From the Timeline's first evaluation (the frame Play() is called, it has not run yet) to the clip that turns it back on.
+                if (playing && t > 0.05 && t < 4.7)
+                {
+                    triggerStayedOff &= !collapseTrigger.activeSelf;
+                }
+
+                if (brokeAt < 0.0 && collapse.HasStarted)
+                {
+                    brokeAt = t;
+                    dronesAtBreak = Mathf.Max(droneA.transform.position.x, droneB.transform.position.x);
+                }
+
+                if (musicAfterHit < 0f && playing && t > 2.5)
+                {
+                    musicAfterHit = music.time;
+                }
+
+                if (playing && t > 4.3 && Unity.Cinemachine.CinemachineImpulseManager.Instance.GetImpulseAt(Camera.main.transform.position, true, 1, out Vector3 shake, out Quaternion _))
+                {
+                    shakeOnReturn = Mathf.Max(shakeOnReturn, shake.magnitude);
+                }
+
+                if (playing && t > 1.0 && !player.ControlLocked)
+                {
+                    controlBackAt = t;
+                }
+
+                return controlBackAt >= 0.0 || !playing;
+            }, 8f);
+
+            bool sawApproach = false;
+            bool sawBridgeStart = false;
+            foreach (string seen in cameras)
+            {
+                sawApproach |= seen.StartsWith("CM Drones Approach");
+                sawBridgeStart |= seen.StartsWith("CM Bridge Start");
+            }
+
+            Assert.GreaterOrEqual(controlBackAt, 0.0, $"Control comes back as the encounter ends. {Describe()}");
+            Assert.That(controlBackAt, Is.InRange(4.4, 4.8), $"Quickly: {controlBackAt:F2} s after it began.");
+            Assert.Less(closestPair, 0.8f, $"The two drones meet head on: {closestPair:F2} m apart.");
+            Assert.That(closestPairAt, Is.InRange(2.3, 2.5), $"At the collision, {closestPairAt:F2} s in.");
+            Assert.IsTrue(flewPast, "Damaged, they fly past the protagonist towards the bridge start.");
+            Assert.Greater(closestToProtagonist, 2f, $"Neither comes at the protagonist: closest {closestToProtagonist:F2} m.");
+            Assert.IsFalse(hunting, "They are props: their hunting is off, so they never catch.");
+            Assert.That(brokeAt, Is.InRange(3.7, 3.95), $"They break the bridge as they hit it, {brokeAt:F2} s in.");
+            Assert.Less(dronesAtBreak, -23f, $"At its start, by the pier: drones at x {dronesAtBreak:F1}.");
+            Assert.IsTrue(triggerStayedOff, "The Collapse Trigger waits out the cinematic, so only the drones start the collapse.");
+            Assert.AreEqual(1, collapse.Attempts, "The collapse starts once.");
+            Assert.GreaterOrEqual(musicAfterHit, 105f, $"At the collision the music jumps to its busiest part: {musicAfterHit:F1} s.");
+            Assert.Greater(shakeOnReturn, 0.2f, $"The camera shakes as it comes back: {shakeOnReturn:F2}.");
+            Assert.IsTrue(sawApproach && sawBridgeStart, $"The drone shot, then the bridge start shot: {string.Join(", ", cameras)}");
+            Assert.IsFalse(FacilityUI.Current.IsCutscene, "The cutscene is over.");
+            yield return WaitRealUntil(() => ActiveCamera() == "CM Follow Camera", 0.5f);
+            Assert.AreEqual("CM Follow Camera", ActiveCamera(), "The follow camera has the protagonist again: side view, as before.");
+
+            // The collapse begins at the bridge start and comes on towards the protagonist.
+            yield return WaitRealUntil(() => collapse.Fallen > 0, 1f);
+            Assert.IsTrue(collapse.IsDown(start), $"The collapse starts at the bridge start: '{collapse.BodyOf(start).name}' (from x {collapse.LeftOf(start):F1}) goes first.");
+            Assert.AreEqual(1, collapse.Fallen, "And only there, for now.");
+            float frontAtHandOver = collapse.FrontX;
+
+            // Straight into the run: the keys held through the cutscene carry on, and the run is the one it always was.
+            for (int g = 0; g < gaps.Count; g++)
+            {
+                int gap = gaps[g];
+                float edge = collapse.LeftOf(gap);
+                float far = collapse.RightOf(gap);
+                yield return WaitRealUntil(() => X >= edge - 0.6f || player.transform.position.y < -3f, 8f);
+                Assert.Greater(player.transform.position.y, -3f, $"Still on the bridge before gap {g + 1}. At {player.transform.position}; front {collapse.FrontX:F1}; {Describe()}");
+                Assert.IsTrue(collapse.IsDown(gap), $"Gap {g + 1} (x {edge:F1} to {far:F1}) has opened ahead of the player.");
+                yield return Tap(keyboard.wKey);
+                yield return WaitRealUntil(() => (player.IsGrounded && X > far + 0.3f) || player.transform.position.y < -3f, 3f);
+                Assert.IsTrue(player.IsGrounded && X > far, $"Gap {g + 1} ({far - edge:F1} m) is cleared at a run. At {player.transform.position}");
+                Assert.Less(collapse.FrontX, X, $"The front stays behind the runner: front {collapse.FrontX:F1}, player {X:F1}.");
+            }
+
+            Assert.Greater(collapse.FrontX, frontAtHandOver + 20f, $"The collapse has come on behind the protagonist: front {frontAtHandOver:F1} to {collapse.FrontX:F1}.");
+            float leapEdge = collapse.RightOf(last);
+            yield return WaitRealUntil(() => X >= leapEdge - 0.6f || player.transform.position.y < -4f, 4f);
+            yield return Tap(keyboard.wKey);
+            bool wallRun = false;
+            yield return WaitRealUntil(() =>
+            {
+                wallRun |= player.IsWallRunning;
+                return (player.IsGrounded && player.transform.position.y > 11f) || player.transform.position.y < -9f;
+            }, 12f);
+            yield return ReleaseAll();
+            Assert.IsTrue(wallRun, "The final leap still catches the wall and runs up it.");
+            Assert.Greater(player.transform.position.y, 11f, $"Up on the platform. At {player.transform.position}");
+
+            // There the music lets go.
+            yield return WaitRealUntil(() => !music.isPlaying, 6f);
+            Assert.IsFalse(music.isPlaying, "On the upper platform the music fades out.");
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level07_DroneEncounter_ObservingFirst_ThenWalkingOn_PlaysItOnce_AndAfterAFallTheTriggerStartsTheCollapse()
+        {
+            yield return Load(Level07);
+            BridgeCollapse collapse = TheCollapse();
+            GameObject encounter = FindNamed(L07Encounter);
+            var director = encounter.GetComponent<UnityEngine.Playables.PlayableDirector>();
+            int plays = 0;
+            director.played += _ => plays++;
+            ObservationPoint point = FindNamed("Observation Point (the chasm)").GetComponent<ObservationPoint>();
+
+            // Observing first: the encounter waits, and the observation works as it always has.
+            TeleportToFeet(new Vector3(point.transform.position.x, 0f, 0f));
+            yield return WaitRealUntil(() => point.IsAvailable, 3f);
+            Assert.IsTrue(point.IsAvailable, $"The point is offered. At {player.transform.position}");
+            yield return Tap(keyboard.eKey);
+            yield return WaitReal(0.2f);
+            Assert.IsTrue(point.IsObserving, "Observe looks out over the chasm.");
+            yield return WaitReal(2f);
+            Assert.AreEqual("CM Observation Camera", ActiveCamera(), "The observation camera has the view.");
+            yield return Tap(keyboard.eKey);
+            yield return WaitReal(1.5f);
+            Assert.IsFalse(point.IsObserving || player.ControlLocked, "Observe again hands control back.");
+            Assert.AreEqual(0, plays, "Observing never plays the encounter.");
+            Assert.AreEqual(BridgeCollapse.CollapseState.Waiting, collapse.State, "Nor starts the collapse.");
+
+            // Walking on past it plays the encounter.
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => plays > 0, 4f);
+            Assert.AreEqual(1, plays, $"Leaving the observation point and walking on plays the encounter. At {player.transform.position}");
+            yield return WaitRealUntil(() => collapse.HasStarted && !player.ControlLocked, 7f);
+            Assert.IsTrue(collapse.HasStarted && !player.ControlLocked, "The drones start the collapse, and control comes back.");
+            Assert.AreEqual(1, collapse.Attempts);
+
+            // Standing still on the span: caught, and the run starts again from its start.
+            yield return ReleaseAll();
+            yield return WaitRealUntil(() => player.transform.position.y < -3f, 8f);
+            Assert.Less(player.transform.position.y, -3f, $"Standing still is caught. At {player.transform.position}");
+            yield return WaitRealUntil(() => collapse.State == BridgeCollapse.CollapseState.Waiting && player.IsGrounded && !FacilityUI.Current.IsReturning, 10f);
+            Assert.AreEqual(-17.5f, X, 0.6f, $"The run starts again from its start. At {player.transform.position}");
+            Assert.IsTrue(FindNamed("Collapse Trigger").activeSelf, "The Collapse Trigger is on again.");
+
+            // The retry runs straight in: no second encounter, the Collapse Trigger starts the collapse as before.
+            yield return HoldRun();
+            yield return WaitRealUntil(() => collapse.HasStarted, 3f);
+            Assert.IsTrue(collapse.HasStarted, "Running into the Collapse Trigger starts the collapse.");
+            Assert.AreEqual(2, collapse.Attempts, "As the second attempt.");
+            Assert.AreEqual(1, plays, "The encounter plays once per level load.");
+            Assert.IsFalse(FacilityUI.Current.IsCutscene || player.ControlLocked, "The retry is no cutscene.");
+            yield return ReleaseAll();
         }
 
         //==================== PLAYER SOUNDS =====================
@@ -3980,7 +4269,6 @@ namespace TheSpaceBetween.Tests
             FaceFieldSteps steps = Object.FindAnyObjectByType<FaceFieldSteps>(FindObjectsInactive.Include);
             FaceFieldGhosts ghosts = Object.FindAnyObjectByType<FaceFieldGhosts>(FindObjectsInactive.Include);
             FieldOfFacesAudio chamberAudio = Object.FindAnyObjectByType<FieldOfFacesAudio>(FindObjectsInactive.Include);
-            ExitIntoDaylight ending = Object.FindAnyObjectByType<ExitIntoDaylight>(FindObjectsInactive.Include);
             int smallPool = ghosts.SmallPoolSize;
             int largePool = ghosts.LargePoolSize;
             Assert.AreEqual(4, smallPool, "A small pool of small ghosts, made once.");
@@ -4000,7 +4288,8 @@ namespace TheSpaceBetween.Tests
             float nearestInChamber = float.PositiveInfinity;
             yield return HoldRun();
             float started = Time.realtimeSinceStartup;
-            while (Time.realtimeSinceStartup - started < 45f && !ending.Played && Feet.y > -5f)
+            // The ending cutscene is switched off (11 Dec): the run ends on the last floor before the doorway.
+            while (Time.realtimeSinceStartup - started < 45f && X < 318f && Feet.y > -5f)
             {
                 if (X > 140f && X < 290f)
                 {
@@ -4021,7 +4310,7 @@ namespace TheSpaceBetween.Tests
             }
 
             yield return ReleaseAll();
-            Assert.IsTrue(ending.Played, $"Through the passage and down the terraces, the run ends where the ending takes over. Feet at {Feet}");
+            Assert.GreaterOrEqual(X, 318f, $"Through the passage and down the terraces, the run reaches the last floor before the doorway. Feet at {Feet}");
             Assert.That(Feet.x, Is.InRange(314f, 328f), $"It takes over on the last floor before the doorway. Feet at {Feet}");
             Assert.Greater(Feet.y, 2.5f, $"On the floor, not under it. Feet at {Feet}");
             Assert.AreEqual(3, steps.HeavyLandings, "Each of the three drops is a heavy landing, measured from the real fall.");
@@ -4236,6 +4525,7 @@ namespace TheSpaceBetween.Tests
 
         //==================== LEVEL 7: THE EXIT INTO DAYLIGHT =====================
         [UnityTest, Timeout(120000)]
+        [Ignore("The L07 ending cutscene (Exit Into Daylight) is switched off on 11 Dec; the user will design a new ending.")]
         public IEnumerator Level07_TheEnd_TheShutterRisesByItself_DaylightComesIn_TheProtagonistWalksOut_AsTheCameraPullsBack()
         {
             yield return Load(Level07);
