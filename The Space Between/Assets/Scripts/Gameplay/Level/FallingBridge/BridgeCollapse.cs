@@ -464,6 +464,18 @@ namespace TheSpaceBetween
         }
 
         //==================== THE COLLAPSE =====================
+        /// <summary>
+        /// Starts the collapse now, exactly as the player entering the Trigger would. For a cutscene such as the drone
+        /// encounter, whose signal calls it when the drones hit the bridge. Ignored once the collapse has begun.
+        /// </summary>
+        public void BeginNow()
+        {
+            if (state == CollapseState.Waiting && player != null)
+            {
+                Begin();
+            }
+        }
+
         private void Begin()
         {
             if (!captured)
