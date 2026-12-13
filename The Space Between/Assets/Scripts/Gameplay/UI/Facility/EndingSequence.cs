@@ -11,6 +11,9 @@ namespace TheSpaceBetween
     /// main menu.
     ///
     /// Put it in the level next to its Level Goal. The Ending View camera is a CinemachineCamera kept off until the end.
+    ///
+    /// With End On Title the ending is the title alone: no END line and no credits. The title is held, fades, and the
+    /// game returns to the main menu with no loading text (used by L08, where a timeline has already cut to black).
     /// </summary>
     public sealed class EndingSequence : MonoBehaviour
     {
@@ -49,6 +52,17 @@ namespace TheSpaceBetween
         [SerializeField, Min(0f)] private float holdAfterEnd = 3.5f;
 
         [SerializeField, Min(0.05f)] private float musicFadeSeconds = 4f;
+
+        //==================== TITLE ONLY =====================
+        [Header("Title Only")]
+        [Tooltip("Ends on the title alone: no END line and no credits. After Hold After Title the title fades and the game returns to the main menu.")]
+        [SerializeField] private bool endOnTitle;
+
+        [Tooltip("Seconds the title stays, once faded in, when ending on the title.")]
+        [SerializeField, Min(0f)] private float holdAfterTitle = 5f;
+
+        [Tooltip("Seconds the title takes to fade out before the main menu loads, when ending on the title.")]
+        [SerializeField, Min(0.05f)] private float titleFadeOutSeconds = 2f;
 
         //==================== DEBUG =====================
         [Header("Debug")]
@@ -125,6 +139,17 @@ namespace TheSpaceBetween
             yield return Wait(pauseBeforeTitle);
             stage = "Title";
             ui.ShowMessage(title, null, titleFadeSeconds, true);
+            if (endOnTitle)
+            {
+                yield return Wait(titleFadeSeconds + holdAfterTitle);
+                stage = "Title fading";
+                ui.HideMessage(titleFadeOutSeconds);
+                yield return Wait(titleFadeOutSeconds + 0.5f);
+                stage = "Main menu";
+                ui.LoadScene(ui.MenuScene, string.Empty, -1);
+                yield break;
+            }
+
             yield return Wait(titleFadeSeconds + endDelay);
             stage = "End";
             ui.ShowSubtitle(endText, endFadeSeconds);

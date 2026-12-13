@@ -36,6 +36,8 @@ MonoBehaviour:
     m_path: Assets/Scenes/Final Levels/L06_CentralCore.unity
   - m_enabled: 1
     m_path: Assets/Scenes/Final Levels/L07_Ascent.unity
+  - m_enabled: 1
+    m_path: Assets/Scenes/Final Levels/L08_Exterior.unity
   m_HasScriptingDefines: 0
   m_ScriptingDefines: []
   m_PlayerSettingsYaml:

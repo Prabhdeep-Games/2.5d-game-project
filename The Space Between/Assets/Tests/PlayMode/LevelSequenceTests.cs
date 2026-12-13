@@ -4417,7 +4417,7 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest]
-        public IEnumerator Level07_FieldOfFaces_EverySecondStepRaisesAWaveOfSkulls_JumpsMakeNoSmoke()
+        public IEnumerator Level07_FieldOfFaces_EveryThirdStepRaisesAWaveOfSkulls_JumpsMakeNoSmoke()
         {
             yield return Load(Level07);
             PlaytestSession session = Object.FindAnyObjectByType<PlaytestSession>(FindObjectsInactive.Include);
@@ -4425,7 +4425,7 @@ namespace TheSpaceBetween.Tests
             FaceFieldSkulls skulls = Object.FindAnyObjectByType<FaceFieldSkulls>(FindObjectsInactive.Include);
             TraversalEffects effects = player.GetComponent<TraversalEffects>();
             Assert.IsNotNull(skulls, "The field has its step skulls.");
-            Assert.AreEqual(2, skulls.StepsPerWave, "A wave on every second step.");
+            Assert.AreEqual(3, skulls.StepsPerWave, "A wave on every third step (the user's Steps Per Wave since 11 Dec).");
             Assert.AreEqual("FOF_GhostSkull", skulls.Skulls.GetComponent<ParticleSystemRenderer>().sharedMaterial.mainTexture.name, "The particles are skulls.");
             Assert.AreEqual(2, skulls.QuietOnField.Count, "The player's jump and landing dust are kept quiet on the field.");
             Assert.IsFalse(GameObject.Find("Jump Burst"), "The field's own landing burst is gone.");
@@ -4439,7 +4439,7 @@ namespace TheSpaceBetween.Tests
                 Assert.IsTrue(dust.GetComponent<ParticleSystemRenderer>().enabled, $"'{dust.name}' shows off the field.");
             }
 
-            // Walking along the walkway: a wave on every second footstep, never on the others, low over the floor.
+            // Walking along the walkway: a wave on every third footstep, never on the others, low over the floor.
             float floor = 9f;
             float highest = 0f;
             float lowest = float.PositiveInfinity;
@@ -4468,11 +4468,12 @@ namespace TheSpaceBetween.Tests
             int walked = skulls.StepsCounted - stepsBefore;
             Assert.GreaterOrEqual(walked, 4, $"Footsteps on the field are heard. Steps {walked}");
             Assert.AreEqual(steps.Steps, skulls.StepsCounted, "Every footstep on the field is counted.");
-            Assert.AreEqual(skulls.StepsCounted / 2 - stepsBefore / 2, skulls.Waves - wavesBefore, $"One wave for every second step. Steps {walked}, waves {skulls.Waves - wavesBefore}");
+            int perWave = skulls.StepsPerWave;
+            Assert.AreEqual(skulls.StepsCounted / perWave - stepsBefore / perWave, skulls.Waves - wavesBefore, $"One wave for every {perWave} steps. Steps {walked}, waves {skulls.Waves - wavesBefore}");
             Assert.GreaterOrEqual(skulls.LastWaveSkulls, 3, "A wave is a row of skulls.");
             Assert.Greater(highest, 0f, "The skulls are seen.");
             Assert.Greater(lowest, 0f, $"They rise from the floor, not under it. Lowest {lowest:F2}");
-            Assert.Less(highest, 1.2f, $"They stay close to the floor. Highest {highest:F2}");
+            Assert.Less(highest, 4f, $"They stay within about 4 m of the floor (the user's 11 Dec settings: lift 0.46, wave height 0.79, rise 0.61 to 1.19 m/s). Highest {highest:F2}");
             float waveLow = float.PositiveInfinity;
             float waveHigh = float.NegativeInfinity;
             for (float x = 186f; x < 190f; x += 0.1f)
@@ -4524,8 +4525,8 @@ namespace TheSpaceBetween.Tests
         }
 
         //==================== LEVEL 7: THE EXIT INTO DAYLIGHT =====================
+        // Switched off on 11 Dec, switched back on 12 Dec as the way into L08's Final Reveal.
         [UnityTest, Timeout(120000)]
-        [Ignore("The L07 ending cutscene (Exit Into Daylight) is switched off on 11 Dec; the user will design a new ending.")]
         public IEnumerator Level07_TheEnd_TheShutterRisesByItself_DaylightComesIn_TheProtagonistWalksOut_AsTheCameraPullsBack()
         {
             yield return Load(Level07);
@@ -4626,8 +4627,46 @@ namespace TheSpaceBetween.Tests
             Assert.IsTrue(exit.Used, "Then the level ends through its exit.");
         }
 
+        //==================== LEVEL 7: THE SKULL CHAMBER MUSIC =====================
+        private const string L07ChamberMusic = "L07 Chamber Music (the skull chamber, from its entrance to the exit doorway)";
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level07_ChamberMusic_StartsFromSilenceInTheSkullChamber_RisesSlowly_AndFadesBeforeTheExitDoorway()
+        {
+            yield return Load(Level07);
+            GameObject root = FindNamed(L07ChamberMusic);
+            Assert.NotNull(root, "The skull chamber has its own music.");
+            LevelMusic chamber = root.GetComponent<LevelMusic>();
+            AudioSource loop = root.GetComponent<AudioSource>();
+            AudioChannel intro = root.transform.Find("Intro (plays once, then the loop)").GetComponent<AudioChannel>();
+            Assert.AreEqual("MUS_L07_Chamber_Loop", loop.clip.name, "It loops the chamber track.");
+            Assert.AreEqual("MUS_L07_Chamber_Intro", intro.Source.clip.name, "After its own opening.");
+            Assert.IsFalse(chamber.IsPlaying, "None of it plays before the chamber.");
+
+            // Into the chamber: it starts from silence and rises slowly.
+            Teleport(new Vector3(122f, 16f, 0f));
+            yield return WaitRealUntil(() => chamber.IsPlaying, 3f);
+            Assert.IsTrue(chamber.IsPlaying, "Entering the skull chamber starts its music.");
+            yield return WaitReal(1f);
+            Assert.IsTrue(intro.Source.isPlaying, "From its opening.");
+            float early = intro.BaseVolume;
+            yield return WaitReal(4f);
+            float later = intro.BaseVolume;
+            Assert.Greater(later, early + 0.05f, $"It rises slowly: {early:F2}, then {later:F2}.");
+            Assert.AreEqual("Fading In", chamber.State, "Still rising after five seconds: a slow start.");
+
+            // Up to the doorway: it fades out before the way out.
+            Teleport(new Vector3(312.5f, 4.2f, 0f));
+            yield return WaitRealUntil(() => !chamber.IsPlaying, 3f);
+            Assert.IsFalse(chamber.IsPlaying, "Nearing the exit doorway fades it out.");
+            yield return WaitRealUntil(() => chamber.State == "Stopped", 10f);
+            Assert.AreEqual("Stopped", chamber.State, "And then it stops.");
+            Assert.IsFalse(intro.Source.isPlaying || loop.isPlaying, "Nothing of it is left playing.");
+        }
+
         //==================== LEVEL 8 =====================
         [UnityTest]
+        [Ignore("The Drone Strike is switched off on 12 Dec: L08 now ends with the Final Reveal (the test below).")]
         public IEnumerator Level08_DroneStrike_TheRunnerIsHitAndFalls_ThenTheEndingTitle()
         {
             yield return Load(Level08);
@@ -4647,6 +4686,147 @@ namespace TheSpaceBetween.Tests
             yield return WaitRealUntil(() => FacilityUI.Current.MessageText == "THE SPACE BETWEEN", 12f);
             Assert.AreEqual("THE SPACE BETWEEN", FacilityUI.Current.MessageText, "The ending follows the fall.");
             Assert.IsTrue(FacilityUI.Current.IsEnding);
+        }
+
+        //==================== LEVEL 8: THE FINAL REVEAL =====================
+        [UnityTest, Timeout(180000)]
+        public IEnumerator Level08_FinalReveal_TheFootingGivesWay_AHandCatchesTheirs_InSilence_ThenTheTitleAlone_ThenTheMainMenu()
+        {
+            yield return Load(Level08);
+            GameObject reveal = FindNamed("Final Reveal (L08: the fall, the hand, the title)");
+            Assert.NotNull(reveal, "L08 ends with the Final Reveal.");
+            var director = reveal.GetComponent<UnityEngine.Playables.PlayableDirector>();
+            GameObject stand = FindNamed("Protagonist Double (timeline only)");
+            GameObject hand = FindNamed("Flytrap Hand (the catch; from its own model, nothing else of it)");
+            Transform walkwayEnd = FindNamed("Walkway End (gives way, moved by the Final Reveal timeline)").transform;
+            AudioSource wind = FindNamed("Wind (outside; switched off at the catch by the Final Reveal timeline)").GetComponent<AudioSource>();
+            AudioSource impact = FindNamed("Impact Sound (the cut to black)").GetComponent<AudioSource>();
+            EndingSequence ending = Object.FindAnyObjectByType<EndingSequence>(FindObjectsInactive.Include);
+            FacilityUI ui = FacilityUI.Current;
+            foreach (string off in new[] { "Drone Strike", "Drone", "CM Ending View", "Ending Music" })
+            {
+                GameObject old = FindNamed(off);
+                Assert.IsTrue(old == null || !old.activeInHierarchy, $"The old ending's '{off}' is switched off: no enemy, nothing to fight.");
+            }
+
+            // The hand is the figure's own: its forearm and hand alone, in its own material, nothing else of it.
+            Renderer[] handParts = hand.GetComponentsInChildren<Renderer>(true);
+            Assert.AreEqual(1, handParts.Length, "The catching hand is one mesh: no body, no face.");
+            Assert.AreEqual("VenusFlyTrap_RightHand", handParts[0].GetComponent<MeshFilter>().sharedMesh.name, "Cut from the figure's own model.");
+            Assert.AreEqual("New Material 1", handParts[0].sharedMaterial.name, "In the figure's own material.");
+
+            Assert.AreNotEqual(UnityEngine.Playables.PlayState.Playing, director.state, "Nothing plays on the way along the walkway.");
+            Assert.IsFalse(stand.activeInHierarchy || hand.activeInHierarchy, "The stand-in and the hand wait, hidden.");
+            Assert.IsTrue(wind.isPlaying, "Outside, the wind.");
+
+            // Walking to the end of the walkway: control is taken some ten metres before the edge.
+            Teleport(new Vector3(114f, 1.0f, 0f));
+            yield return WaitReal(0.4f);
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => director.state == UnityEngine.Playables.PlayState.Playing, 8f);
+            float takenAt = X;
+            yield return ReleaseAll();
+            Assert.AreEqual(UnityEngine.Playables.PlayState.Playing, director.state, $"Walking on starts the Final Reveal. At {player.transform.position}");
+            Assert.That(130f - takenAt, Is.InRange(8f, 13f), $"Control is taken about ten metres before the edge: at x {takenAt:F1}.");
+            Assert.IsTrue(ui.IsCutscene, "As a cutscene.");
+            Assert.IsFalse(player.gameObject.activeInHierarchy, "The stand-in takes over the walk.");
+
+            var cameras = new List<string>();
+            bool handEarly = false;
+            bool fell = false;
+            bool windAfterCatch = false;
+            bool impactHeard = false;
+            double darkAt = -1.0;
+            var sounds = new HashSet<string>();
+            float loudestWhileHolding = 0f;
+            float loudestAtImpact = 0f;
+            var output = new float[1024];
+            yield return WaitRealUntil(() =>
+            {
+                double t = director.time;
+                string live = ActiveCamera();
+                if (live != null && (cameras.Count == 0 || cameras[cameras.Count - 1] != live))
+                {
+                    cameras.Add(live);
+                }
+
+                handEarly |= t < 10.95 && hand.activeInHierarchy;
+                fell |= t > 7.0 && walkwayEnd.position.y < -1f;
+                windAfterCatch |= t > 11.05 && wind.isActiveAndEnabled && wind.isPlaying;
+
+                // What the listener actually outputs: Timeline starts an audio clip's source a moment early, on the audio
+                // clock, so a source can report playing before its clip is heard.
+                AudioListener.GetOutputData(output, 0);
+                float peak = 0f;
+                foreach (float sample in output)
+                {
+                    peak = Mathf.Max(peak, Mathf.Abs(sample));
+                }
+
+                if (t > 11.1 && t < 14.9)
+                {
+                    loudestWhileHolding = Mathf.Max(loudestWhileHolding, peak);
+                    foreach (AudioSource source in Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None))
+                    {
+                        if (source.isPlaying && source != impact)
+                        {
+                            sounds.Add(source.name);
+                        }
+                    }
+                }
+
+                if (t >= 15.0)
+                {
+                    impactHeard |= impact.isPlaying;
+                    loudestAtImpact = Mathf.Max(loudestAtImpact, peak);
+                }
+
+                if (darkAt < 0.0 && ui.Darkness > 0.99f)
+                {
+                    darkAt = t;
+                }
+
+                return t >= 15.4;
+            }, 25f);
+
+            string order = string.Join(" > ", cameras);
+            Assert.That(cameras, Is.SupersetOf(new[] { "CM Edge (the walk to the end)", "CM Fall (follows them down)", "CM Hands (the close-up, a slow push in)" }), $"The edge, the fall, the hands: {order}");
+            Assert.AreEqual("CM Hands (the close-up, a slow push in)", cameras[cameras.Count - 1], $"It ends on the hands. {order}");
+            Assert.IsTrue(fell, "The end of the walkway gives way under them.");
+            Assert.IsFalse(handEarly, "The hand appears only at the catch.");
+            Assert.IsTrue(hand.activeInHierarchy, "Then it holds on.");
+            Assert.IsFalse(windAfterCatch, "The wind goes with the catch.");
+            Assert.IsEmpty(sounds, $"No sound plays while the hands hold: {string.Join(", ", sounds)}");
+            Assert.Less(loudestWhileHolding, 0.0005f, $"Total silence at the listener while the hands hold: peak {loudestWhileHolding:F5}.");
+            Assert.IsTrue(impactHeard, "Then the impact.");
+            Assert.Greater(loudestAtImpact, 0.01f, $"And it is heard: peak {loudestAtImpact:F3} (this also shows the listener is measured, so the silence above is real).");
+            Assert.That(darkAt, Is.InRange(14.95, 15.2), $"With the cut to black on the impact: dark at {darkAt:F2} s.");
+
+            // The title alone, held, then straight back to the main menu: no END line, no credits, no loading line.
+            string menu = ui.MenuScene;
+            var texts = new HashSet<string>();
+            var stages = new HashSet<string>();
+            yield return WaitRealUntil(() =>
+            {
+                FacilityUI now = FacilityUI.Current;
+                if (now != null && now.MessageText != null)
+                {
+                    texts.Add(now.MessageText);
+                }
+
+                if (ending != null)
+                {
+                    stages.Add(ending.Stage);
+                }
+
+                return SceneManager.GetActiveScene().name == menu;
+            }, 30f);
+            string seen = $"Texts {string.Join(" | ", texts)}; stages {string.Join(", ", stages)}";
+            Assert.That(texts, Is.EquivalentTo(new[] { "THE SPACE BETWEEN" }), $"Only the title. {seen}");
+            Assert.That(stages, Has.Member("Title"), seen);
+            Assert.That(stages, Has.No.Member("End"), $"No END line. {seen}");
+            Assert.That(stages, Has.No.Member("Credits"), $"No credits. {seen}");
+            Assert.AreEqual(menu, SceneManager.GetActiveScene().name, "Then the main menu.");
         }
     }
 }
