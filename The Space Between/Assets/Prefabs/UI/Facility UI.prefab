@@ -221,8 +221,8 @@ MonoBehaviour:
   - L01_SectorPursuit
   - L02_ResearchFacility
   - L03_ObservationSection
-  - L04_ContainmentWing
-  - L05_ContainmentBreach
+  - L04_DisplacementGallery
+  - L05_LockdownAnnex
   - L06_CentralCore
   - L07_Ascent
   - L08_Exterior

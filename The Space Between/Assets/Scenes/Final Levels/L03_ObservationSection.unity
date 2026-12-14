@@ -32187,7 +32187,7 @@ MonoBehaviour:
   fallSeconds: 1.3
   fadeSeconds: 0.5
   blackSeconds: 0.8
-  nextScene: L04_ContainmentWing
+  nextScene: L04_DisplacementGallery
   loadingMessage: WHAT IS GOING ON?
   stage: Waiting
 --- !u!65 &1059019835

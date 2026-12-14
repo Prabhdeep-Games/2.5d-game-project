@@ -21,7 +21,9 @@ namespace TheSpaceBetween.Tests
         private const string Level01 = "L01_SectorPursuit";
         private const string Level02 = "L02_ResearchFacility";
         private const string Level03 = "L03_ObservationSection";
+        private const string LevelGallery = "L04_DisplacementGallery";
         private const string Level04 = "L04_ContainmentWing";
+        private const string LevelAnnex = "L05_LockdownAnnex";
         private const string Level05 = "L05_ContainmentBreach";
         private const string Level06 = "L06_CentralCore";
         private const string Level07 = "L07_Ascent";
@@ -30,11 +32,11 @@ namespace TheSpaceBetween.Tests
         // Each level, the one after it, its loading line, and whether the change is the pale (daylight) one.
         private static readonly (string scene, string next, string message, bool bright)[] Chain =
         {
-            (Level01, Level03, "ACCESSING SECTOR", false),
+            (Level01, Level02, "ACCESSING SECTOR", false),
             (Level02, Level03, "ACCESSING SECTOR", false),
-            (Level03, Level04, "WHAT IS GOING ON?", false),
-            (Level04, Level05, "", false),
-            (Level05, Level06, "WHO WAS I?", false),
+            (Level03, LevelGallery, "WHAT IS GOING ON?", false),
+            (LevelGallery, LevelAnnex, "ACCESSING SECTOR", false),
+            (LevelAnnex, Level06, "ACCESSING SECTOR", false),
             (Level06, Level07, "", false),
             (Level07, Level08, "", true),
         };
@@ -838,13 +840,13 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest, Timeout(120000)]
-        public IEnumerator SectorPursuit_TheEndpoint_TakesControl_TheCameraStops_TheDronesFollowUp_CutsToBlack_ThenTheObservationSection()
+        public IEnumerator SectorPursuit_TheEndpoint_TakesControl_TheCameraStops_TheDronesFollowUp_CutsToBlack_ThenTheTransportComplex()
         {
             GameProgress.Clear();
             yield return Load(Level01);
             yield return WaitForTheGate();
             ScriptedRun end = Object.FindAnyObjectByType<ScriptedRun>(FindObjectsInactive.Include);
-            Assert.AreEqual(Level03, end.NextScene);
+            Assert.AreEqual(Level02, end.NextScene);
             Assert.AreEqual("ACCESSING SECTOR", end.LoadingMessage);
             Vector3 platform = Marker("Upper Platform Level");
             SecurityDrone[] drones = Drones();
@@ -910,9 +912,9 @@ namespace TheSpaceBetween.Tests
             Assert.Less(Time.realtimeSinceStartup - takenAt, 9f, "The whole endpoint is short (it was 13 s to the black).");
             yield return WaitRealUntil(() => FacilityUI.Current.LoadingVisible, 3f);
             Assert.AreEqual("ACCESSING SECTOR", FacilityUI.Current.LoadingMessage);
-            yield return WaitRealUntil(() => SceneManager.GetActiveScene().name == Level03, 15f);
+            yield return WaitRealUntil(() => SceneManager.GetActiveScene().name == Level02, 15f);
             yield return WaitRealUntil(() => FacilityUI.Current != null && !FacilityUI.Current.LoadingVisible, 6f);
-            Assert.AreEqual(Level03, SceneManager.GetActiveScene().name, "The next scene loads once.");
+            Assert.AreEqual(Level02, SceneManager.GetActiveScene().name, "The next scene loads once.");
             Gather();
             yield return WaitReal(0.3f);
             Assert.AreEqual(1f, Time.timeScale, "Normal time.");
@@ -921,7 +923,7 @@ namespace TheSpaceBetween.Tests
                 Assert.AreEqual(SecurityDrone.DroneState.Dormant, drone.State, "Nothing from the chase is left: the next scene's drones wait in their hatches.");
             }
 
-            // The Observation Section opens on the protagonist walking in, as a cutscene, then hands control back.
+            // The Transport Complex opens on the protagonist walking in, as a cutscene, then hands control back.
             WalkIn walkIn = Object.FindAnyObjectByType<WalkIn>(FindObjectsInactive.Include);
             Assert.NotNull(walkIn, "The next level opens on the walk in.");
             Assert.IsTrue(walkIn.Played && FacilityUI.Current.IsCutscene && GameplayHold.Active, $"Held while they walk in. Stage {walkIn.Stage}");
@@ -931,7 +933,7 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual(walkIn.StopAt.position.x, X, 0.1f, "They stop where control comes back.");
             Assert.IsFalse(GameplayHold.Active || FacilityUI.Current.IsCutscene, "Control is back in the next level.");
             Assert.IsTrue(player.enabled);
-            Assert.AreEqual(Level03, GameProgress.Scene);
+            Assert.AreEqual(Level02, GameProgress.Scene);
         }
 
         //==================== THE OPENING (L00) =====================
@@ -1608,18 +1610,365 @@ namespace TheSpaceBetween.Tests
             }
         }
 
-        //==================== LEVEL 2 =====================
-        [UnityTest]
-        public IEnumerator Level02_TheTestRigIsPassedBySwappingThroughTheGlass()
+        //==================== LEVEL 2: INDUSTRIAL TRANSPORTATION COMPLEX =====================
+        private static Bounds BoundsOf(string name)
+        {
+            GameObject found = FindNamed(name);
+            Assert.NotNull(found, $"The scene has '{name}'.");
+            return found.GetComponent<Renderer>().bounds;
+        }
+
+        private static RoomReset ResetOf(string part)
+        {
+            GameObject found = FindNamed(part);
+            Assert.NotNull(found, $"The scene has '{part}'.");
+            RoomReset reset = found.GetComponentInChildren<RoomReset>(true);
+            Assert.NotNull(reset, $"'{part}' has a checkpoint.");
+            return reset;
+        }
+
+        // Waits for a failure's "position lost" return to put the player back at a checkpoint's entry: at its x and standing
+        // at its height, so an entry left inside a pit or under a floor fails here (the span's did, until 14 Dec).
+        private IEnumerator WaitForTheReturnTo(RoomReset reset, float limitSeconds, string after = "")
+        {
+            Vector3 entry = reset.transform.Find("Entry Point").position;
+            yield return WaitRealUntil(() => Mathf.Abs(X - entry.x) < 1f && Mathf.Abs(player.transform.position.y - 0.97f - entry.y) < 0.6f && player.IsGrounded && !player.ControlLocked, limitSeconds);
+            Assert.AreEqual(entry.x, X, 1f, $"Back at the start of the section{after}. At {player.transform.position}");
+            Assert.AreEqual(entry.y, player.transform.position.y - 0.97f, 0.6f, $"Standing at the entry's height, not below it. At {player.transform.position}");
+            Assert.IsTrue(player.IsGrounded, $"On the floor at the entry. At {player.transform.position}");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level02_EveryCheckpoint_ReturnsThePlayerToAFloor_AndNoControlPromptsShow()
         {
             yield return Load(Level02);
-            Swappable housing = FindNamed("Swap Housing (test rig)").GetComponent<Swappable>();
-            float glassX = housing.Position.x - 3.5f;
-            yield return WalkTo(glassX - 1.5f);
-            Assert.Less(X, glassX, "The glass stops the player.");
-            yield return SwapWith(housing);
-            Assert.AreEqual(SwapRejection.None, ability.LastResult, $"The rig's housing is in range from the glass. At {player.transform.position}");
-            Assert.Greater(X, glassX, $"The swap carries the player through the glass. At {player.transform.position}");
+
+            // Every Room Reset's entry is inside its own room, and the player put there stands on its floor (rooms far from
+            // the player are switched off, so each entry is visited in turn).
+            var resets = new List<RoomReset>(Object.FindObjectsByType<RoomReset>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+            resets.Sort((a, b) => a.transform.Find("Entry Point").position.x.CompareTo(b.transform.Find("Entry Point").position.x));
+            Assert.AreEqual(9, resets.Count, "A checkpoint for each of the nine parts.");
+            foreach (RoomReset reset in resets)
+            {
+                string part = reset.transform.parent.name + "/" + reset.name;
+                Vector3 entry = reset.transform.Find("Entry Point").position;
+                TeleportToFeet(entry + Vector3.up * 0.05f);
+                yield return WaitReal(0.6f);
+                Assert.IsTrue(reset.Area.Contains(entry + Vector3.up), $"'{part}': the entry {entry} is inside its room (area {reset.Area}).");
+                Assert.IsTrue(player.IsGrounded, $"'{part}': standing at the entry {entry}. At {player.transform.position}");
+                Assert.AreEqual(entry.y, player.transform.position.y - 0.97f, 0.3f, $"'{part}': on the floor at the entry, not under it. At {player.transform.position}");
+                Assert.AreEqual(entry.x, X, 0.5f, $"'{part}': nothing at the entry pushes the player away. At {player.transform.position}");
+            }
+
+            Assert.IsNull(Object.FindAnyObjectByType<TutorialGuide>(), "No control prompts in L02: running, jumping, sliding and wall jumps are taught in L00 and L01.");        }
+
+        [UnityTest, Timeout(60000)]
+        public IEnumerator Level02_TransitEntrance_TheDoorClosesBehind_TheHallWidensTheView_ACarriageRuns_TheSmallGapIsCleared()
+        {
+            yield return Load(Level02);
+            AccessDoor door = FindNamed("Entrance Door (closes behind)").GetComponent<AccessDoor>();
+            Assert.IsTrue(door.State == AccessDoor.DoorState.Closed || door.State == AccessDoor.DoorState.Closing, $"The security door closes behind the walk in. {door.State}");
+            Assert.Greater(X, door.transform.position.x + 1f, "The protagonist is through it.");
+            Assert.IsTrue(player.IsGrounded && !player.ControlLocked, "Control is back after the walk in.");
+
+            // The hall is one of the big rooms: its camera zone pulls the view well back.
+            CameraZone hallView = FindNamed("Room 01b Transportation Hall").GetComponentInChildren<CameraZone>(true);
+            Assert.NotNull(hallView, "The hall has its own camera zone.");
+            Assert.GreaterOrEqual(hallView.ExtraDistance, 15f, "Entering the hall widens the view.");
+
+            // In the hall (it is switched on once the player is there), a carriage runs on the elevated line behind the glass.
+            Teleport(new Vector3(FindNamed("Room 01b Transportation Hall").transform.position.x + 12f, 1f, 0f));
+            yield return WaitReal(0.5f);
+            Transform line = FindNamed("Transport Line (hall)").transform;
+            Transform carriage = line.GetChild(0);
+            float carriageX = carriage.position.x;
+            yield return WaitReal(1f);
+            Assert.Greater(Mathf.Abs(carriage.position.x - carriageX), 1.5f, "The carriage is moving.");
+            Assert.Greater(carriage.position.y, 8f, "Up on the elevated line.");
+
+            // The hall's small gap after the barrier: a plain running jump.
+            Vector2 gap = GapAfter(65f);
+            Assert.That(gap.y - gap.x, Is.InRange(2f, 5f), "A small gap, well inside the jump.");
+            bool made = false;
+            yield return JumpGap(gap, true, r => made = r);
+            Assert.IsTrue(made, $"The gap is cleared. At {player.transform.position}");
+        }
+
+        [UnityTest, Timeout(60000)]
+        public IEnumerator Level02_ServicePassage_SlideUnderTheHood_ThenTheGapRightAfterIsJumped()
+        {
+            yield return Load(Level02);
+            Bounds hood = BoundsOf("Slide Hood");
+            Vector2 gap = GapAfter(hood.max.x);
+            Assert.That(gap.x - hood.max.x, Is.InRange(4f, 8f), "The gap comes right after the hood, with room to land and run.");
+            Teleport(new Vector3(hood.min.x - 9f, 1f, 0f));
+            yield return WaitReal(0.5f);
+            yield return HoldRun();
+            yield return WaitRealUntil(() => X >= hood.min.x - 2f, 4f);
+            yield return Tap(keyboard.sKey);
+            bool slid = false;
+            yield return WaitRealUntil(() => { slid |= player.IsSliding; return X > hood.max.x + 0.3f; }, 4f);
+            Assert.IsTrue(slid, "The slide starts before the hood.");
+            Assert.Greater(X, hood.max.x, $"Under the hood and out the far side. At {player.transform.position}, {Describe()}");
+            yield return WaitRealUntil(() => X >= gap.x - 0.3f, 3f);
+            yield return Tap(keyboard.wKey);
+            yield return WaitRealUntil(() => (player.IsGrounded && X > gap.x + 0.5f) || player.transform.position.y < -1.5f, 3f);
+            yield return ReleaseAll();
+            Assert.IsTrue(player.IsGrounded && X >= gap.y && player.transform.position.y > -0.5f, $"The gap is cleared. At {player.transform.position}");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level02_TransferSpan_ThePlatformCarriesThePlayerAcross_AFallIntoTheShaftRestartsTheSpan()
+        {
+            yield return Load(Level02);
+            MovingPlatform platform = FindNamed("Transfer Platform").GetComponent<MovingPlatform>();
+            float west = BoundsOf("West Lip Floor").max.x;
+            float east = BoundsOf("East Lip Floor").min.x;
+            RoomReset span = ResetOf("Room 03b Transfer Span (assembled)");
+            Assert.Greater(east - west, 10f, "The shaft is far too wide to jump: the platform is the way across.");
+
+            // Waiting at the west lip, the platform comes over on its fixed route.
+            Teleport(new Vector3(west - 3f, 1f, 0f));
+            yield return WaitReal(0.4f);
+            yield return WaitRealUntil(() => platform.transform.position.x < west + 2f, 25f);
+            Assert.Less(platform.transform.position.x, west + 2f, "The platform arrives at the near lip.");
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => X >= platform.transform.position.x - 0.3f, 3f);
+            Release(keyboard.dKey);
+            yield return WaitRealUntil(() => platform.transform.position.x > east - 2f, 20f);
+            Assert.Greater(X, east - 4f, $"It carries the player across. At {player.transform.position}, platform {platform.transform.position}");
+            Assert.Greater(player.transform.position.y, -0.5f, "Still on top of it.");
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => X > east + 1.5f, 3f);
+            Release(keyboard.dKey);
+            yield return WaitReal(0.3f);
+            Assert.IsTrue(player.IsGrounded && X > east && player.transform.position.y > -0.5f, $"Off onto the far lip. At {player.transform.position}");
+
+            // Dropping into the open shaft (away from the platform) restarts the span from its west lip.
+            float open = platform.transform.position.x > (west + east) * 0.5f ? west + 2f : east - 2f;
+            Teleport(new Vector3(open, 1f, 0f));
+            yield return WaitRealUntil(() => player.transform.position.y < -6f, 3f);
+            Assert.Less(player.transform.position.y, -6f, "Nothing stops the fall into the shaft.");
+            yield return WaitForTheReturnTo(span, 8f);
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level02_CurvedWall_UpWallA_TheWallJumpToWallB_OntoTheLanding_ThenTheRunningLeapOntoTheNextSection()
+        {
+            yield return Load(Level02);
+            float centre = FindNamed("Wall A (first wall)").transform.position.x;
+            float under = BoundsOf("Obstruction (on Wall A)").min.y;
+            Bounds landing = BoundsOf("Landing Floor");
+            Assert.IsNotNull(FindNamed("Wall B (opposite wall)").GetComponent<CurvedWall>(), "The opposite wall starts from its own curve.");
+
+            // Running out of the tunnel into the curved foot of Wall A becomes the climb.
+            Teleport(new Vector3(centre - 10f, 1f, 0f));
+            yield return WaitReal(0.5f);
+            yield return HoldRun();
+            yield return WaitRealUntil(() => player.IsWallRunning, 4f);
+            Assert.IsTrue(player.IsWallRunning, $"Running into the curved wall becomes a wall run. At {player.transform.position}");
+            yield return WaitRealUntil(() => player.transform.position.y > under - 3.4f || !player.IsWallRunning, 6f);
+            Assert.IsTrue(player.IsWallRunning, $"Still climbing below the obstruction. At {player.transform.position}");
+            Assert.IsNull(Object.FindAnyObjectByType<TutorialGuide>(), "No wall jump prompt: L01 teaches it.");
+
+            // The obstruction forces the jump across to the opposite wall.
+            yield return Tap(keyboard.wKey);
+            Assert.IsTrue(player.IsInWallJump, "W wall jumps.");
+            yield return WaitRealUntil(() => player.IsWallRunning, 3f);
+            yield return null;
+            Assert.IsTrue(player.IsWallRunning && X < centre, $"Wall B is caught. At {player.transform.position}");
+
+            // Switching the held direction toward the landing (one key for the other, so the wall is never let go), the run
+            // up Wall B goes off its top and onto the landing.
+            Release(keyboard.dKey);
+            Press(keyboard.aKey);
+            yield return null;
+            yield return WaitRealUntil(() => !player.IsWallRunning, 6f);
+            Assert.Greater(player.transform.position.y, landing.max.y - 2f, $"Wall B is run to its top in one go. At {player.transform.position}");
+            yield return WaitRealUntil(() => player.IsGrounded, 4f);
+            Assert.IsTrue(player.IsGrounded && player.transform.position.y > landing.max.y - 0.3f && X < centre - 2.5f, $"On the landing at the top of Wall B. At {player.transform.position}, {Describe()}");
+            yield return WaitRealUntil(() => X < landing.min.x + 2.5f, 3f);
+            yield return ReleaseAll();
+            yield return WaitReal(0.3f);
+
+            // The final running leap back across, down onto the top of Wall A and the next section.
+            yield return HoldRun();
+            yield return WaitRealUntil(() => X >= centre - 3.3f, 3f);
+            yield return Tap(keyboard.wKey);
+            yield return WaitRealUntil(() => (player.IsGrounded && X > centre - 2.5f) || player.transform.position.y < 12f, 3f);
+            yield return ReleaseAll();
+            Assert.IsTrue(player.IsGrounded && X > centre + 3f && player.transform.position.y > landing.max.y - 3f, $"The leap lands on the next section. At {player.transform.position}");
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level02_FallingInfrastructure_TheLavaPourKeepsAFixedCycle_TheStreamAndThePitSendThePlayerBack_CrossingBetweenPoursIsSafe()
+        {
+            yield return Load(Level02);
+            Assert.AreEqual(0, Object.FindObjectsByType<FallingObstacleSpawner>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length, "The drop chutes are gone.");
+            Transform section = FindNamed("Room 05 Falling Infrastructure").transform;
+            RoomReset room = ResetOf("Room 05 Falling Infrastructure");
+            float floor = section.position.y;
+            Bounds pit = BoundsOf("Lava Pit Floor");
+            float near = pit.min.x, far = pit.max.x, centre = pit.center.x;
+            Assert.That(far - near, Is.InRange(3f, 5f), "An open pit, well inside the jump.");
+            System.Func<string, Bounds> inSection = n =>
+            {
+                foreach (Transform t in section.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t.name == n)
+                    {
+                        return t.GetComponent<Renderer>().bounds;
+                    }
+                }
+
+                Assert.Fail($"Room 05 has '{n}'.");
+                return default;
+            };
+            Assert.Less(inSection("Floor 2").max.x, near + 0.01f, "The floor stops at the pit.");
+            Assert.Greater(inSection("Floor 2b (after the lava pit)").min.x, far - 0.01f, "And starts again after it.");
+
+            // The pour sits outside the rooms that are switched off, so its cycle never stops.
+            Teleport(new Vector3(near - 3.5f, floor + 1f, 0f));
+            yield return WaitReal(0.5f);
+            GameObject pour = FindNamed("Lava Pour (always on)");
+            Assert.IsTrue(pour.activeInHierarchy, "The pour is running.");
+            Assert.IsFalse(pour.transform.IsChildOf(section), "The pour stays outside the switched rooms, so the cycle never stops.");
+            BoxCollider stream = pour.transform.Find("Stream Hazard").GetComponent<BoxCollider>();
+            TraversalHazard streamHazard = stream.GetComponent<TraversalHazard>();
+            TraversalHazard pitHazard = FindNamed("Lava Pit Hazard").GetComponent<TraversalHazard>();
+            GameObject lamp = pour.transform.Find("Nozzle/Warning Lamp (lit)").gameObject;
+            ParticleSystem streamParticles = pour.transform.Find("Stream").GetComponent<ParticleSystem>();
+            Assert.AreSame(room, streamHazard.Room, "Touching the stream restarts Room 05.");
+            Assert.AreSame(room, pitHazard.Room, "Falling into the lava restarts Room 05.");
+
+            // The cycle: the stream crosses the route one fixed interval after the last time, the warning lamp comes on well
+            // before, and the deadly part only while the lava itself is falling through the route.
+            var onTimes = new List<float>();
+            var lampTimes = new List<float>();
+            bool wasOn = stream.enabled, lampWas = lamp.activeSelf, lavaThere = true;
+            float until = Time.realtimeSinceStartup + 8.2f;
+            while (Time.realtimeSinceStartup < until)
+            {
+                if (lamp.activeSelf && !lampWas)
+                {
+                    lampTimes.Add(Time.time);
+                }
+
+                if (stream.enabled && !wasOn)
+                {
+                    onTimes.Add(Time.time);
+                }
+
+                if (stream.enabled)
+                {
+                    var alive = new ParticleSystem.Particle[streamParticles.particleCount];
+                    int count = streamParticles.GetParticles(alive);
+                    bool inRoute = false;
+                    for (int i = 0; i < count; i++)
+                    {
+                        inRoute |= alive[i].position.y < stream.bounds.max.y && alive[i].position.y > stream.bounds.min.y;
+                    }
+
+                    lavaThere &= inRoute;
+                }
+
+                wasOn = stream.enabled;
+                lampWas = lamp.activeSelf;
+                yield return null;
+            }
+
+            Assert.GreaterOrEqual(onTimes.Count, 2, "The stream crosses the route on its cycle.");
+            Assert.AreEqual(3.5f, onTimes[1] - onTimes[0], 0.06f, "One fixed cycle, nothing random.");
+            Assert.IsTrue(lavaThere, "The deadly part is only on while lava is falling through the route.");
+            Assert.GreaterOrEqual(lampTimes.Count, 1, "The warning lamp lights each cycle.");
+            float lead = Mathf.Repeat(onTimes[0] - lampTimes[0], 3.5f);
+            Assert.That(lead, Is.InRange(1.2f, 1.7f), "The lamp warns well before the stream reaches the route.");
+
+            // Jumping into the falling stream sends the player back to the start of the room.
+            yield return WaitRealUntil(() => stream.enabled, 4f);
+            int streamHits = streamHazard.Hits;
+            Teleport(new Vector3(centre, floor + 2.2f, 0f));
+            yield return WaitRealUntil(() => streamHazard.Hits > streamHits, 1f);
+            Assert.Greater(streamHazard.Hits, streamHits, "The stream fails the player.");
+            yield return WaitForTheReturnTo(room, 8f, " after the stream");
+
+            // Missing the jump between pours: the player falls into the lava, and is sent back.
+            Teleport(new Vector3(near - 3.5f, floor + 1f, 0f));
+            yield return WaitReal(0.3f);
+            yield return WaitRealUntil(() => !stream.enabled, 4f);
+            yield return WaitRealUntil(() => stream.enabled, 4f);
+            yield return WaitRealUntil(() => !stream.enabled, 4f);
+            int pitHits = pitHazard.Hits, streamHitsBetween = streamHazard.Hits;
+            Teleport(new Vector3(centre, floor + 0.5f, 0f));
+            yield return WaitRealUntil(() => pitHazard.Hits > pitHits, 2f);
+            Assert.Greater(pitHazard.Hits, pitHits, $"The pit is open: the player falls into the lava. At {player.transform.position}");
+            Assert.AreEqual(streamHitsBetween, streamHazard.Hits, "No stream between pours.");
+            yield return WaitForTheReturnTo(room, 8f, " after the lava");
+
+            // Crossing between pours, from a standstill just past the slide hood and only walking (no run key), clears it.
+            float hoodEnd = inSection("Slide Hood 1").max.x;
+            Assert.That(near - hoodEnd, Is.InRange(3.5f, 6f), "Room to stop after the hood and watch the pour.");
+            Teleport(new Vector3(hoodEnd + 0.3f, floor + 1f, 0f));
+            yield return WaitReal(0.4f);
+            yield return WaitRealUntil(() => stream.enabled, 4f);
+            yield return WaitRealUntil(() => !stream.enabled, 4f);
+            int failsBefore = streamHazard.Hits + pitHazard.Hits;
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => X >= near - 0.3f, 3f);
+            yield return Tap(keyboard.wKey);
+            yield return WaitRealUntil(() => (player.IsGrounded && X > near + 0.5f) || player.transform.position.y < floor - 1.5f, 3f);
+            yield return ReleaseAll();
+            Assert.AreEqual(failsBefore, streamHazard.Hits + pitHazard.Hits, "Not hit.");
+            Assert.IsTrue(player.IsGrounded && X > far && player.transform.position.y > floor - 0.3f, $"Across the lava pit. At {player.transform.position}");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level02_ObservationIntake_TheDoorOpensItself_TheProtagonistWalksIn_TheWideShotHolds_ThenTheObservationSection()
+        {
+            yield return Load(Level02);
+            DoorOpensItself opens = FindNamed("Intake Door Opens Itself").GetComponent<DoorOpensItself>();
+            ScriptedRun walk = FindNamed("Intake Walk (ending)").GetComponent<ScriptedRun>();
+            AccessDoor door = ExitDoorOf(FindNamed("Room 06 Observation Intake").GetComponent<GeneratedRoom>());
+            Assert.AreEqual(Level03, walk.NextScene, "The intake leads into the Observation Section.");
+            Assert.AreEqual("ACCESSING SECTOR", walk.LoadingMessage);
+            float doorX = door.transform.position.x;
+            float floor = FindNamed("Room 06 Observation Intake").transform.position.y;
+            Teleport(new Vector3(doorX - 22f, floor + 1f, 0f));
+            yield return WaitReal(0.5f);
+            Assert.AreEqual(AccessDoor.DoorState.Closed, door.State, "The large door is sealed at first.");
+
+            // Walking up the landing, the door opens by itself; a few metres on, the walk in takes over.
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => opens.Opened, 5f);
+            Assert.IsTrue(opens.Opened, $"The door opens by itself. At {player.transform.position}");
+            yield return WaitRealUntil(() => walk.Started, 5f);
+            Release(keyboard.dKey);
+            Assert.IsTrue(walk.Started, $"Near the door, the walk in starts. At {player.transform.position}");
+            yield return null;
+            Assert.IsTrue(player.ControlLocked, "Control is taken.");
+            Assert.IsTrue(FacilityUI.Current.IsCutscene, "Letterbox.");
+            Assert.IsTrue(IsOpenOrOpening(door), $"The door is open for the walk in. {door.State}");
+
+            // The wide shot holds while the protagonist walks in and is gone; then the loading screen.
+            bool wide = false, seen = false;
+            yield return WaitRealUntil(() =>
+            {
+                if (ActiveCamera() == "CM Intake Reveal (still)")
+                {
+                    wide = true;
+                    Vector3 v = Camera.main.WorldToViewportPoint(player.transform.position + Vector3.up);
+                    seen |= v.z > 0f && v.x > 0f && v.x < 1f && v.y > 0f && v.y < 1f;
+                }
+
+                return FacilityUI.Current.LoadingVisible;
+            }, 20f);
+            Assert.IsTrue(wide, "The camera stays back on the wide shot of the intake.");
+            Assert.IsTrue(seen, "The protagonist is seen walking in on it.");
+            Assert.Greater(X, doorX, "Through the door.");
+            Assert.IsTrue(FacilityUI.Current.LoadingVisible, "The loading screen comes up.");
+            Assert.AreEqual("ACCESSING SECTOR", FacilityUI.Current.LoadingMessage);
+            yield return WaitRealUntil(() => SceneManager.GetActiveScene().name == Level03, 15f);
+            Assert.AreEqual(Level03, SceneManager.GetActiveScene().name);
         }
 
         //==================== LEVEL 3: OBSERVATION SECTION =====================
@@ -2572,13 +2921,13 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest, Timeout(120000)]
-        public IEnumerator ObservationSection_TheHoleAtTheEnd_ACutsceneJumpIn_ThenTheContainmentWingOpensOnTheLanding_Unhurt()
+        public IEnumerator ObservationSection_TheHoleAtTheEnd_ACutsceneJumpIn_ThenTheDisplacementGalleryOpensOnTheLanding_Unhurt()
         {
             yield return Load(Level03);
             AllowSwap();
             HoleJump hole = Object.FindAnyObjectByType<HoleJump>(FindObjectsInactive.Include);
             Assert.NotNull(hole, "The section ends at a hole.");
-            Assert.AreEqual(Level04, hole.NextScene);
+            Assert.AreEqual(LevelGallery, hole.NextScene);
             Vector3 edge = Marker("Hole Edge");
             ShowAllRooms();
             TeleportToFeet(edge + new Vector3(-9f, 0f, 0f));
@@ -2619,12 +2968,12 @@ namespace TheSpaceBetween.Tests
             Assert.IsNull(FacilityUI.Current.MessageText, "Never POSITION LOST.");
 
             // The next level opens on the landing.
-            yield return WaitRealUntil(() => SceneManager.GetActiveScene().name == Level04, 20f);
-            Assert.AreEqual(Level04, SceneManager.GetActiveScene().name, "The hole leads to the Containment Wing.");
+            yield return WaitRealUntil(() => SceneManager.GetActiveScene().name == LevelGallery, 20f);
+            Assert.AreEqual(LevelGallery, SceneManager.GetActiveScene().name, "The hole leads to the Displacement Gallery.");
             yield return null;
             Gather();
             HoleLanding landing = Object.FindAnyObjectByType<HoleLanding>(FindObjectsInactive.Include);
-            Assert.NotNull(landing, "The Containment Wing opens with the landing.");
+            Assert.NotNull(landing, "The Displacement Gallery opens with the landing.");
             float landY = landing.LandAt.position.y;
             bool fromAbove = false, held = true, rolled = false, positionLost = false;
             string camera = null;
@@ -2662,6 +3011,672 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual("CM Follow Camera", ActiveCamera(), "Back to the gameplay camera.");
         }
 
+        //==================== LEVEL 4: DISPLACEMENT GALLERY =====================
+        // A crate by name inside one room or section (each room names its crates 1, 2, 3).
+        private static Swappable GalleryCrate(string part, string crate)
+        {
+            GameObject root = FindNamed(part);
+            Assert.NotNull(root, $"The level has '{part}'.");
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == crate)
+                {
+                    return t.GetComponent<Swappable>();
+                }
+            }
+
+            Assert.Fail($"'{part}' has no '{crate}'.");
+            return null;
+        }
+
+        private IEnumerator StandAt(float x, float floorY)
+        {
+            ShowAllRooms();
+            TeleportToFeet(new Vector3(x, floorY + 0.05f, 0f));
+            SnapCameras();
+            yield return WaitReal(0.8f);
+            Assert.IsTrue(player.IsGrounded, $"Standing at {x}. Feet {Feet}");
+        }
+
+        // A swap that must not happen: the player and the crate stay where they are, for the given reason.
+        private IEnumerator SwapRefused(Swappable crate, SwapRejection reason, string why)
+        {
+            Vector3 was = player.transform.position, crateWas = crate.transform.position;
+            yield return SwapAimedAt(crate);
+            Assert.AreEqual(reason, ability.LastResult, why);
+            Assert.Less(Vector3.Distance(was, player.transform.position), 0.3f, $"{why} The player stays. At {player.transform.position}");
+            Assert.Less(Vector3.Distance(crateWas, crate.transform.position), 0.3f, $"{why} The crate stays.");
+        }
+
+        // A crate the player cannot reach from where they stand (aiming at it picks up any nearer crate on the same line).
+        private void OutOfReach(Swappable crate, string why)
+        {
+            Assert.Greater(Vector3.Distance(ability.Origin, crate.Center), ability.Range, why);
+        }
+
+        // A swap that must happen: the player ends up standing where the crate stood, on its platform.
+        private IEnumerator SwapTaken(Swappable crate, string why)
+        {
+            Vector3 crateFeet = crate.Anchor;
+            yield return SwapAimedAt(crate);
+            Assert.AreEqual(SwapRejection.None, ability.LastResult, why);
+            yield return WaitRealUntil(() => player.IsGrounded, 2f);
+            Assert.AreEqual(crateFeet.x, X, 0.3f, $"{why} Where the crate stood. At {player.transform.position}");
+            Assert.AreEqual(crateFeet.y, Feet.y, 0.25f, $"{why} On its platform. Feet {Feet}");
+            Assert.IsTrue(player.IsGrounded, $"{why} Standing.");
+        }
+
+        // Runs right and jumps once past the given x; true once standing at or above the given height beyond landX.
+        private IEnumerator RunAndJump(float jumpAtX, float landX, float landY)
+        {
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => X >= jumpAtX, 4f);
+            yield return Tap(keyboard.wKey);
+            yield return WaitRealUntil(() => X > landX + 0.5f && player.IsGrounded, 3f);
+            yield return ReleaseAll();
+            yield return WaitReal(0.3f);
+            Assert.Greater(X, landX, $"Across. At {player.transform.position}");
+            Assert.AreEqual(landY, Feet.y, 0.3f, $"On the far side, at its height. Feet {Feet}");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level04Gallery_OpensOnTheLanding_TheDoorClosesBehind_SwapsOnly_GreyCrates_NoAmbience()
+        {
+            yield return Load(LevelGallery);
+            HoleLanding landing = Object.FindAnyObjectByType<HoleLanding>(FindObjectsInactive.Include);
+            Assert.NotNull(landing, "The level opens on the landing from the Observation Section's hole.");
+            yield return WaitForTheLanding();
+            Assert.IsTrue(landing.Played, "The landing plays at the start.");
+            Assert.IsTrue(player.IsGrounded && !player.ControlLocked, "Standing, with control.");
+            Assert.IsTrue(ability.SwapAction.enabled, "The swap is there from the start.");
+
+            // Only the swap: no pads or panels (both are Control Panels), no cameras, no prompts.
+            Assert.AreEqual(0, Object.FindObjectsByType<ControlPanel>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length, "No pressure pads or control panels.");
+            Assert.AreEqual(0, Object.FindObjectsByType<SecurityCamera>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length, "No security cameras.");
+            Assert.IsNull(Object.FindAnyObjectByType<TutorialGuide>(FindObjectsInactive.Include), "No new tutorial.");
+
+            // Every crate is the pale grey housing crate; every glass wall is the architectural glass (cyan is the swap's).
+            int crates = 0;
+            foreach (Swappable s in Object.FindObjectsByType<Swappable>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (s.GetComponent<PlaceholderPlayerController>() != null)
+                {
+                    continue;
+                }
+
+                crates++;
+                Assert.AreEqual("ARC_SwapHousing", s.GetComponent<Renderer>().sharedMaterial.name, $"'{s.name}' is the grey crate.");
+                Assert.NotNull(s.GetComponent<Rigidbody>(), $"'{s.name}' rests on its platform under gravity.");
+            }
+
+            Assert.AreEqual(13, crates, "Thirteen crates over the five test rooms.");
+            foreach (Partition p in Object.FindObjectsByType<Partition>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                Assert.AreEqual("ARC_Glass", p.GetComponent<Renderer>().sharedMaterial.name, $"'{p.name}' is clear glass.");
+            }
+
+            // No ambience: nothing loops from the start.
+            foreach (AudioSource a in Object.FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                Assert.IsFalse(a.loop && a.playOnAwake && a.clip != null, $"'{a.name}' would be ambience.");
+            }
+
+            // The door at the way in closes behind the protagonist.
+            AccessDoor door = FindNamed("Entrance Door (closes behind)").GetComponent<AccessDoor>();
+            Assert.AreEqual(AccessDoor.DoorState.Open, door.State, "Open as they come out of the landing.");
+            yield return WalkTo(6f);
+            yield return WaitReal(1.5f);
+            Assert.IsTrue(door.State == AccessDoor.DoorState.Closed || door.State == AccessDoor.DoorState.Closing, $"It closes behind them. {door.State}");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level04Gallery_GlassTransfer_TheGlassStopsTheWalk_OneSwapThroughIt()
+        {
+            yield return Load(LevelGallery);
+            yield return WaitForTheLanding();
+            Swappable crate = GalleryCrate("Room 02 Glass Transfer", "Swap Crate (beyond the glass)");
+            float glassX = FindNamed("Room 02 Glass Transfer").GetComponentInChildren<Partition>(true).transform.position.x;
+            yield return StandAt(glassX - 5f, 0f);
+            Press(keyboard.dKey);
+            yield return WaitReal(1.5f);
+            yield return ReleaseAll();
+            Assert.Less(X, glassX, $"The glass stops the walk. At {X}");
+            yield return SwapTaken(crate, "One swap through the glass.");
+            Assert.Greater(X, glassX, "Beyond the glass.");
+            Assert.Less(crate.transform.position.x, glassX, "The crate is on the near side.");
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level04Gallery_ElevatedExchange_EachCrateOnlyFromTheLandingBefore_ThenTheFarLedge_AFallRestartsWithTheCrates()
+        {
+            yield return Load(LevelGallery);
+            yield return WaitForTheLanding();
+            const string room = "Room 03 Elevated Exchange";
+            Swappable c1 = GalleryCrate(room, "Swap Crate 1"), c2 = GalleryCrate(room, "Swap Crate 2"), c3 = GalleryCrate(room, "Swap Crate 3");
+            Vector3 c1Home = c1.transform.position, c3Home = c3.transform.position;
+            float roomX = FindNamed(room).transform.position.x;
+            yield return StandAt(roomX + 8.3f, 0f);
+            OutOfReach(c2, "Crate 2 is out of reach from the lip.");
+            yield return SwapTaken(c1, "Crate 1 from the lip.");
+            OutOfReach(c3, "Crate 3 is out of reach from Platform 1.");
+            yield return SwapTaken(c2, "Crate 2 from Platform 1.");
+            yield return SwapTaken(c3, "Crate 3 from Platform 2.");
+            Assert.AreEqual(7.5f, Feet.y, 0.3f, "On the top platform.");
+            yield return RunAndJump(roomX + 27.3f, roomX + 31f, 7.5f);
+
+            // Stepping back off the far ledge into the gap restarts the room, with every crate back on its platform.
+            Assert.Greater(Vector3.Distance(c1Home, c1.transform.position), 2f, "Crate 1 was moved by the swaps.");
+            Press(keyboard.aKey);
+            yield return WaitRealUntil(() => X < roomX + 30.5f, 3f);
+            yield return ReleaseAll();
+
+            // After a fall this deep the controller carries the fall into the return and slides the player about 2.6 m
+            // back from the entry while the screen is dark (14 Dec); they still land on the near lip, inside the room.
+            yield return WaitRealUntil(() => FacilityUI.Current.IsReturning, 4f);
+            yield return WaitRealUntil(() => !FacilityUI.Current.IsReturning && player.IsGrounded && !player.ControlLocked, 8f);
+            yield return WaitReal(0.6f);
+            Assert.That(X, Is.InRange(roomX + 0.6f, roomX + 8.5f), $"Back on the near lip, inside the room. At {player.transform.position}");
+            Assert.AreEqual(0f, Feet.y, 0.3f, $"Standing on the lip. Feet {Feet}");
+            Assert.Less(Vector3.Distance(c1Home, c1.transform.position), 0.3f, $"Crate 1 is back on Platform 1. At {c1.transform.position}");
+            Assert.Less(Vector3.Distance(c3Home, c3.transform.position), 0.3f, $"Crate 3 is back on Platform 3. At {c3.transform.position}");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level04Gallery_BlindSpot_TheColumnBlocksTheLineFromTheApproach_AtTheGlassItIsClear()
+        {
+            yield return Load(LevelGallery);
+            yield return WaitForTheLanding();
+            const string room = "Room 04 Blind Spot";
+            Swappable crate = GalleryCrate(room, "Swap Crate (behind the column)");
+            float glassX = FindNamed(room).GetComponentInChildren<Partition>(true).transform.position.x;
+            yield return StandAt(glassX - 2.4f, 0f);
+            Assert.LessOrEqual(Vector3.Distance(player.GetComponent<Swappable>().Center, crate.Center), ability.Range, "In reach, so only the column is in the way.");
+            yield return SwapRefused(crate, SwapRejection.LineOfSightBlocked, "From the approach the column hides the crate.");
+            Press(keyboard.dKey);
+            yield return WaitReal(1.2f);
+            yield return ReleaseAll();
+            Assert.Greater(X, glassX - 0.8f, $"Up against the glass. At {X}");
+            yield return SwapTaken(crate, "At the glass the line runs under the column.");
+            Assert.AreEqual(3.5f, Feet.y, 0.3f, "On the high shelf.");
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level04Gallery_VerticalShaft_ZigzagUpToTheExitLedge()
+        {
+            yield return Load(LevelGallery);
+            yield return WaitForTheLanding();
+            const string shaft = "Room 05 Vertical Displacement Shaft (assembled)";
+            float s0 = FindNamed(shaft).transform.position.x;
+            Swappable a = GalleryCrate(shaft, "Swap Crate A"), b = GalleryCrate(shaft, "Swap Crate B"), c = GalleryCrate(shaft, "Swap Crate C"), d = GalleryCrate(shaft, "Swap Crate D");
+            yield return StandAt(s0 + 5.4f, 0f);
+            OutOfReach(c, "Platform C is out of reach from the lip.");
+            yield return SwapTaken(a, "A from the lip.");
+            yield return SwapRefused(c, SwapRejection.LineOfSightBlocked, "C is right above A: its own slab hides it.");
+            yield return SwapTaken(b, "B from A.");
+            yield return SwapRefused(d, SwapRejection.LineOfSightBlocked, "D is right above B: its own slab hides it.");
+            yield return SwapTaken(c, "C from B.");
+            yield return SwapTaken(d, "D from C.");
+            Assert.AreEqual(10.5f, Feet.y, 0.3f, "Level with the exit ledge.");
+            yield return RunAndJump(s0 + 17.9f, s0 + 21f, 10.5f);
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level04Gallery_VerticalShaft_TheDecoyStrandsTheProtagonist_OnlyTheFallRestarts()
+        {
+            yield return Load(LevelGallery);
+            yield return WaitForTheLanding();
+            const string shaft = "Room 05 Vertical Displacement Shaft (assembled)";
+            float s0 = FindNamed(shaft).transform.position.x;
+            Swappable a = GalleryCrate(shaft, "Swap Crate A"), b = GalleryCrate(shaft, "Swap Crate B"), c = GalleryCrate(shaft, "Swap Crate C"), d = GalleryCrate(shaft, "Swap Crate D"), e = GalleryCrate(shaft, "Swap Crate E (decoy)");
+            Vector3 eHome = e.transform.position;
+            yield return StandAt(s0 + 5.4f, 0f);
+            yield return SwapTaken(a, "A from the lip.");
+            Press(keyboard.dKey);
+            yield return WaitReal(1f);
+            yield return ReleaseAll();
+            Assert.AreEqual(s0 + 11.27f, X, 0.25f, "Up against A's guard rail.");
+            yield return SwapTaken(e, "The decoy, taken from A over the rail.");
+            Assert.AreEqual(1.5f, Feet.y, 0.3f, "On the dead-end platform.");
+
+            // Stranded: every crate is out of reach or out of sight, the one on A behind its rail.
+            foreach (Swappable crate in new[] { e, a, b, c, d })
+            {
+                yield return SwapAimedAt(crate);
+                Assert.AreNotEqual(SwapRejection.None, ability.LastResult, $"'{crate.name}' cannot be taken from the dead end.");
+                Assert.AreEqual(1.5f, Feet.y, 0.3f, $"Still stranded after trying '{crate.name}'.");
+            }
+
+            // Too wide to jump back: walking off is a fall, and the fall restarts the shaft with the crates in place.
+            Press(keyboard.aKey);
+            yield return WaitReal(1.5f);
+            yield return ReleaseAll();
+            yield return WaitForTheReturnTo(ResetOf(shaft), 8f, " after the fall");
+            yield return WaitReal(0.6f);
+            Assert.Less(Vector3.Distance(eHome, e.transform.position), 0.3f, $"The decoy is back on its platform. At {e.transform.position}");
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level04Gallery_SequentialTransfer_ThreeSwapsInOrder_TheGlassStopsEveryJump()
+        {
+            yield return Load(LevelGallery);
+            yield return WaitForTheLanding();
+            const string room = "Room 06 Sequential Transfer";
+            Transform r = FindNamed(room).transform;
+            float x0 = r.position.x, y0 = r.position.y;
+            Swappable c1 = GalleryCrate(room, "Swap Crate 1"), c2 = GalleryCrate(room, "Swap Crate 2"), c3 = GalleryCrate(room, "Swap Crate 3");
+
+            // The glass runs from the pit bottom to the ceiling, so no platform can be jumped to.
+            yield return StandAt(x0 + 8.3f, y0);
+            foreach (Partition p in r.GetComponentsInChildren<Partition>(true))
+            {
+                Bounds g = p.GetComponent<Collider>().bounds;
+                Assert.LessOrEqual(g.min.y, y0 - 15f, $"'{p.name}' reaches into the pit.");
+                Assert.GreaterOrEqual(g.max.y, y0 + 11.9f, $"'{p.name}' reaches the ceiling.");
+            }
+
+            OutOfReach(c2, "Crate 2 is out of reach from the lip.");
+            yield return SwapTaken(c1, "Crate 1 first.");
+            OutOfReach(c3, "Crate 3 is out of reach from Platform 1.");
+            yield return SwapTaken(c2, "Crate 2 through the first glass.");
+            yield return SwapTaken(c3, "Crate 3 through the second glass.");
+            yield return RunAndJump(x0 + 27.9f, x0 + 31f, y0);
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level04Gallery_TheSealedDoorOpensItself_TheProtagonistWalksOn_IntoTheLockdownAnnex()
+        {
+            yield return Load(LevelGallery);
+            yield return WaitForTheLanding();
+            DoorOpensItself opens = Object.FindAnyObjectByType<DoorOpensItself>(FindObjectsInactive.Include);
+            ScriptedRun walk = Object.FindAnyObjectByType<ScriptedRun>(FindObjectsInactive.Include);
+            Assert.AreEqual(LevelAnnex, walk.NextScene, "On into the Lockdown Annex.");
+            Vector3 trigger = opens.transform.position;
+            yield return StandAt(trigger.x - 4f, trigger.y - 2f);
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => opens.Opened && walk.Started, 8f);
+            yield return ReleaseAll();
+            Assert.IsTrue(opens.Opened, "The sealed door opens by itself.");
+            Assert.IsTrue(walk.Started, "The protagonist walks on.");
+            yield return WaitRealUntil(() => SceneManager.GetActiveScene().name == LevelAnnex, 25f);
+            Assert.AreEqual(LevelAnnex, SceneManager.GetActiveScene().name, "The Lockdown Annex loads.");
+        }
+
+
+        //==================== LEVEL 5: LOCKDOWN ANNEX =====================
+        private static T AnnexPart<T>(string name) where T : Component
+        {
+            GameObject found = FindNamed(name);
+            Assert.NotNull(found, $"The Annex has '{name}'.");
+            return found.GetComponent<T>();
+        }
+
+        // A room's generated exit door.
+        private static AccessDoor AnnexExit(string room)
+        {
+            foreach (AccessDoor d in FindNamed(room).GetComponentsInChildren<AccessDoor>(true))
+            {
+                if (d.name == "Exit Door")
+                {
+                    return d;
+                }
+            }
+
+            Assert.Fail($"'{room}' has no exit door.");
+            return null;
+        }
+
+        // A part inside one room or section, by name (rooms reuse names such as "Service Shutter").
+        private static T AnnexIn<T>(string room, string name) where T : Component
+        {
+            foreach (Transform t in FindNamed(room).GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == name)
+                {
+                    return t.GetComponent<T>();
+                }
+            }
+
+            Assert.Fail($"'{room}' has no '{name}'.");
+            return null;
+        }
+
+        private IEnumerator UsePanel(ControlPanel panel, string why)
+        {
+            yield return WaitRealUntil(() => panel.PlayerInReach, 2f);
+            Assert.IsTrue(panel.PlayerInReach, $"{why} The panel is in reach. At {player.transform.position}");
+            yield return Tap(keyboard.eKey);
+            yield return WaitRealUntil(() => panel.IsOn, 1f);
+            Assert.IsTrue(panel.IsOn, $"{why} E works the panel. {panel.PromptText}");
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level05Annex_OpensInThePassage_TheDoorClosesBehind_ExistingSecurityOnly_GreyCrates_NoAmbience()
+        {
+            yield return Load(LevelAnnex);
+            PlaytestSession session = Object.FindAnyObjectByType<PlaytestSession>(FindObjectsInactive.Include);
+            Assert.AreEqual(7, session.Sections.Count, "A checkpoint per section.");
+            Assert.IsTrue(session.Sections[0].Area.Contains(player.transform.position + Vector3.up), $"Starts in the first section. At {player.transform.position}");
+            Assert.IsTrue(player.IsGrounded && !player.ControlLocked, "Standing, with control.");
+            Assert.IsTrue(ability.SwapAction.enabled, "The swap is there from the start.");
+            Assert.IsNull(Object.FindAnyObjectByType<TutorialGuide>(FindObjectsInactive.Include), "No new tutorial.");
+
+            // The existing security prefabs: three cameras, two pressure pads, three control panels.
+            ControlPanel[] panels = Object.FindObjectsByType<ControlPanel>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            int pads = 0;
+            foreach (ControlPanel p in panels)
+            {
+                pads += p.Activation == ControlPanel.PanelActivation.Occupied ? 1 : 0;
+            }
+
+            Assert.AreEqual(3, Object.FindObjectsByType<SecurityCamera>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length, "Three cameras.");
+            Assert.AreEqual(2, pads, "Two pressure pads.");
+            Assert.AreEqual(3, panels.Length - pads, "Three control panels.");
+            Assert.AreEqual(1, Object.FindObjectsByType<WallRunSurface>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length, "One wall run, in the shaft.");
+
+            int crates = 0;
+            foreach (Swappable s in Object.FindObjectsByType<Swappable>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (s.GetComponent<PlaceholderPlayerController>() != null)
+                {
+                    continue;
+                }
+
+                crates++;
+                Assert.AreEqual("ARC_SwapHousing", s.GetComponent<Renderer>().sharedMaterial.name, $"'{s.name}' is the grey crate.");
+            }
+
+            Assert.AreEqual(8, crates, "Eight crates.");
+            foreach (Partition p in Object.FindObjectsByType<Partition>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                Assert.AreEqual("ARC_Glass", p.GetComponent<Renderer>().sharedMaterial.name, $"'{p.name}' is clear glass.");
+            }
+
+            foreach (AudioSource a in Object.FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                Assert.IsFalse(a.loop && a.playOnAwake && a.clip != null, $"'{a.name}' would be ambience.");
+            }
+
+            AccessDoor door = AnnexPart<AccessDoor>("Entrance Door (closes behind)");
+            Assert.AreEqual(AccessDoor.DoorState.Open, door.State, "Open as they come in from the passage.");
+            yield return WalkTo(6f);
+            yield return WaitReal(1.5f);
+            Assert.IsTrue(door.State == AccessDoor.DoorState.Closed || door.State == AccessDoor.DoorState.Closing, $"It closes behind them. {door.State}");
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level05Annex_LockdownEntrance_TheSoffitHides_BeingSeenSlamsTheDoor_ItReopensOutOfView()
+        {
+            yield return Load(LevelAnnex);
+            const string room = "Room 01 Lockdown Entrance";
+            float x0 = FindNamed(room).transform.position.x;
+            SecurityCamera cam = AnnexPart<SecurityCamera>("Security Camera (corridor)");
+            AccessDoor exit = AnnexExit(room);
+            Assert.AreEqual(AccessDoor.DoorState.Open, exit.State, "The sealed door at the end stands open while nobody is seen.");
+
+            // Under the soffit: a whole sweep goes by without seeing them.
+            yield return StandAt(x0 + 27f, 0f);
+            bool seen = false;
+            float until = Time.realtimeSinceStartup + 7.5f;
+            while (Time.realtimeSinceStartup < until)
+            {
+                seen |= cam.IsSeeing;
+                yield return null;
+            }
+
+            Assert.IsFalse(seen, "The soffit hides them from the camera for a full sweep.");
+            Assert.AreEqual(AccessDoor.DoorState.Open, exit.State, "The door stays open.");
+
+            // In the open: the sweep finds them and the door slams shut (amber lockdown), not a failure.
+            yield return StandAt(x0 + 32f, 0f);
+            yield return WaitRealUntil(() => cam.IsAlarmed, 9f);
+            Assert.IsTrue(cam.IsAlarmed, $"The sweep finds them. At {player.transform.position}");
+            Assert.IsTrue(exit.IsLockedDown, "Being seen locks the door down.");
+            yield return WaitRealUntil(() => exit.State == AccessDoor.DoorState.Closed, 3f);
+            Assert.AreEqual(AccessDoor.DoorState.Closed, exit.State, "The sealed door slams shut.");
+            Assert.IsFalse(FacilityUI.Current.IsReturning, "Being seen is not a failure.");
+
+            // Out of the camera's reach, by the door: it opens again once the camera has lost them.
+            yield return StandAt(x0 + 37.5f, 0f);
+            yield return WaitRealUntil(() => exit.State == AccessDoor.DoorState.Open, 8f);
+            Assert.AreEqual(AccessDoor.DoorState.Open, exit.State, "Out of view, the door opens again.");
+            yield return WalkTo(x0 + 42f);
+            Assert.Greater(X, x0 + 41f, "Through into the control room.");
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level05Annex_SurveillanceControlRoom_OneSwapThroughTheGlass_ThePanelTurnsTheCameraOff_AndOpensTheDoor()
+        {
+            yield return Load(LevelAnnex);
+            const string room = "Room 02 Surveillance Control Room";
+            float x0 = FindNamed(room).transform.position.x;
+            Swappable crate = GalleryCrate(room, "Swap Crate (beyond the glass)");
+            SecurityCamera cam = AnnexPart<SecurityCamera>("Security Camera (way out)");
+            ControlPanel panel = AnnexPart<ControlPanel>("Control Panel (camera and door)");
+            AccessDoor exit = AnnexExit(room);
+
+            yield return StandAt(x0 + 10.5f, 0f);
+            Partition glass = FindNamed(room).GetComponentInChildren<Partition>(true);
+            Bounds g = glass.GetComponent<Collider>().bounds;
+            Assert.IsTrue(g.min.y <= 0.1f && g.max.y >= 7.9f, $"The glass runs floor to ceiling. {g.min.y}..{g.max.y}");
+            Assert.IsTrue(cam.IsActive && exit.State == AccessDoor.DoorState.Closed, "The camera watches the way out; the door is shut.");
+            Press(keyboard.dKey);
+            yield return WaitReal(1.2f);
+            yield return ReleaseAll();
+            Assert.Less(X, x0 + 12f, "The glass stops the walk.");
+
+            yield return SwapTaken(crate, "One swap through the glass.");
+            yield return WalkTo(x0 + 19.3f);
+            yield return UsePanel(panel, "The control side.");
+            Assert.IsFalse(cam.IsActive, "The panel switches the camera off.");
+            yield return WaitRealUntil(() => exit.State == AccessDoor.DoorState.Open, 5f);
+            Assert.AreEqual(AccessDoor.DoorState.Open, exit.State, "And the security door opens.");
+            yield return WalkTo(x0 + 31f);
+            Assert.Greater(X, x0 + 30f, "On into the pressure lock.");
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level05Annex_PressureLock_ThePadHoldsTheShutter_SwappingFromThePadLeavesTheCrateOnIt_ThePanelUnlocksTheWayOn()
+        {
+            yield return Load(LevelAnnex);
+            const string room = "Room 03 Pressure Lock";
+            float x0 = FindNamed(room).transform.position.x;
+            Swappable crate = GalleryCrate(room, "Swap Crate (on the alcove)");
+            ControlPanel pad = AnnexIn<ControlPanel>(room, "Pressure Pad (shutter)");
+            AccessDoor shutter = AnnexIn<AccessDoor>(room, "Service Shutter");
+            ControlPanel panel = AnnexPart<ControlPanel>("Control Panel (door)");
+            AccessDoor exit = AnnexExit(room);
+
+            // The pad raises the shutter only while something stands on it.
+            yield return StandAt(x0 + 3f, 0f);
+            Assert.AreEqual(AccessDoor.DoorState.Closed, shutter.State, "Shut on arrival.");
+            yield return WalkTo(x0 + 5.8f);
+            yield return WaitRealUntil(() => shutter.State == AccessDoor.DoorState.Open, 4f);
+            Assert.AreEqual(AccessDoor.DoorState.Open, shutter.State, "Standing on the pad raises the shutter.");
+            yield return StandAt(x0 + 3f, 0f);
+            yield return WaitRealUntil(() => shutter.State == AccessDoor.DoorState.Closed, 4f);
+            Assert.AreEqual(AccessDoor.DoorState.Closed, shutter.State, "Off the pad, it comes down again.");
+
+            // The alcove is too high to climb.
+            yield return StandAt(x0 + 8.4f, 0f);
+            Press(keyboard.dKey);
+            yield return null;
+            yield return Tap(keyboard.wKey);
+            yield return WaitReal(1.2f);
+            yield return ReleaseAll();
+            Assert.Less(X, x0 + 10f, $"The alcove stops them. At {player.transform.position}");
+
+            // From the pad: the crate drops onto the pad, the protagonist stands on the alcove.
+            yield return StandAt(x0 + 6f, 0f);
+            yield return WaitRealUntil(() => shutter.State == AccessDoor.DoorState.Open, 4f);
+            yield return SwapTaken(crate, "From the pad to the alcove.");
+            yield return WaitReal(1.5f);
+            Assert.IsTrue(pad.IsOccupied, "The crate holds the pad.");
+            Assert.AreEqual(AccessDoor.DoorState.Open, shutter.State, "So the shutter stays up.");
+            yield return WalkTo(x0 + 18.8f);
+            Assert.Greater(X, x0 + 15f, "Down from the alcove and under the shutter.");
+            yield return UsePanel(panel, "Past the shutter.");
+            yield return WaitRealUntil(() => exit.State == AccessDoor.DoorState.Open, 5f);
+            Assert.AreEqual(AccessDoor.DoorState.Open, exit.State, "The panel unlocks the way on.");
+            yield return WalkTo(x0 + 29f);
+            Assert.Greater(X, x0 + 28f, "On into the transfer gallery.");
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level05Annex_GlassTransferGallery_TwoTerracesBehindGlass_ASwapThroughEach_AFallRestarts()
+        {
+            yield return Load(LevelAnnex);
+            const string room = "Room 04 Glass Transfer Gallery";
+            float x0 = FindNamed(room).transform.position.x;
+            Swappable c1 = GalleryCrate(room, "Swap Crate 1"), c2 = GalleryCrate(room, "Swap Crate 2");
+            Vector3 c1Home = c1.transform.position;
+
+            yield return StandAt(x0 + 8f, 0f);
+            foreach (Partition p in FindNamed(room).GetComponentsInChildren<Partition>(true))
+            {
+                Bounds g = p.GetComponent<Collider>().bounds;
+                Assert.LessOrEqual(g.min.y, -11.9f, $"'{p.name}' reaches into the pit.");
+                Assert.GreaterOrEqual(g.max.y, 15.9f, $"'{p.name}' reaches the ceiling.");
+            }
+
+            OutOfReach(c2, "The upper terrace's crate is out of reach from the floor.");
+            yield return SwapTaken(c1, "Through the first glass onto the first terrace.");
+
+            // Walking back off the terrace is a fall into the pit, and the fall restarts the gallery.
+            Press(keyboard.aKey);
+            yield return WaitReal(1.2f);
+            yield return ReleaseAll();
+            // As in the Displacement Gallery, after a fall this deep the controller carries the fall into the return and
+            // slides the player a couple of metres back from the entry while the screen is dark; they land inside the room.
+            yield return WaitRealUntil(() => FacilityUI.Current.IsReturning, 4f);
+            Assert.IsTrue(FacilityUI.Current.IsReturning, "The fall restarts the gallery.");
+            yield return WaitRealUntil(() => !FacilityUI.Current.IsReturning && player.IsGrounded && !player.ControlLocked, 8f);
+            yield return WaitReal(0.6f);
+            Assert.That(X, Is.InRange(x0 + 0.6f, x0 + 8.5f), $"Back on the near floor, inside the room. At {player.transform.position}");
+            Assert.AreEqual(0f, Feet.y, 0.3f, $"Standing on the floor. Feet {Feet}");
+            Assert.Less(Vector3.Distance(c1Home, c1.transform.position), 0.3f, $"Crate 1 is back on its terrace. At {c1.transform.position}");
+
+            yield return StandAt(x0 + 8f, 0f);
+            yield return SwapTaken(c1, "The first terrace again.");
+            yield return WalkTo(x0 + 19.2f);
+            yield return SwapTaken(c2, "Through the second glass onto the upper terrace.");
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => X > x0 + 31f && player.IsGrounded, 6f);
+            yield return ReleaseAll();
+            yield return WaitReal(0.6f);
+            Assert.AreEqual(0f, Feet.y, 0.3f, $"Down on the far floor. Feet {Feet}");
+            Assert.Greater(X, x0 + 30f, "Past the pit.");
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator Level05Annex_VerticalShaft_StepsThenACrate_ASwapThroughTheGlass_TheOnlyWallRun_TheDoorOpensOnTheLanding()
+        {
+            yield return Load(LevelAnnex);
+            const string shaft = "Room 05 Vertical Lockdown Shaft (assembled)";
+            float s0 = FindNamed(shaft).transform.position.x;
+            Swappable k1 = GalleryCrate(shaft, "Swap Crate 1 (first landing)"), k2 = GalleryCrate(shaft, "Swap Crate 2 (run up deck)");
+            AccessDoor door = AnnexPart<AccessDoor>("Shaft Door (opens as they arrive)");
+
+            // From the floor under it, the first landing hides its own crate.
+            yield return StandAt(s0 + 10.5f, 0f);
+            yield return SwapRefused(k1, SwapRejection.LineOfSightBlocked, "The landing hides its crate from below.");
+
+            // The first ascent: two steps to jump, then the crate from the top step.
+            yield return StandAt(s0 + 1.5f, 0f);
+            yield return RunAndJump(s0 + 3.1f, s0 + 4f, 1.5f);
+            yield return WalkTo(s0 + 5.2f);
+            yield return RunAndJump(s0 + 5.5f, s0 + 6.5f, 3f);
+            OutOfReach(k2, "The deck's crate is out of reach from the steps.");
+            yield return SwapTaken(k1, "The first landing, from the top step.");
+
+            // The glass stops the walk; the swap through it is the only way on to the deck.
+            Press(keyboard.dKey);
+            yield return WaitReal(1.5f);
+            yield return ReleaseAll();
+            Assert.Less(X, s0 + 15f, "The glass stops them on the landing.");
+            yield return SwapTaken(k2, "Through the glass onto the run up deck.");
+
+            // The second ascent: the only wall run in the level, up the curved wall to the final landing.
+            yield return HoldRun();
+            yield return WaitRealUntil(() => player.IsWallRunning, 5f);
+            Assert.IsTrue(player.IsWallRunning, $"Running into the curved wall becomes a wall run. At {player.transform.position}");
+            yield return WaitRealUntil(() => !player.IsWallRunning && player.IsGrounded, 8f);
+            yield return ReleaseAll();
+            yield return WaitReal(0.5f);
+            Assert.AreEqual(15f, Feet.y, 0.3f, $"Up on the final landing. Feet {Feet}");
+            yield return WaitRealUntil(() => door.State == AccessDoor.DoorState.Open, 6f);
+            Assert.AreEqual(AccessDoor.DoorState.Open, door.State, "The security door opens as they arrive.");
+            yield return WalkTo(door.transform.position.x + 2.5f);
+            Assert.Greater(X, door.transform.position.x + 1.5f, "Through into the control core.");
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator Level05Annex_ControlCore_TheCameraHoldsTheShutterDown_ThePadAndASwapGetPastIt_TheLastPanelEndsTheLockdown()
+        {
+            yield return Load(LevelAnnex);
+            const string room = "Room 06 Lockdown Control Core";
+            Transform r = FindNamed(room).transform;
+            float x0 = r.position.x, y0 = r.position.y;
+            Swappable k1 = GalleryCrate(room, "Swap Crate 1 (beyond the shutter)"), k2 = GalleryCrate(room, "Swap Crate 2 (control platform)");
+            SecurityCamera cam = AnnexPart<SecurityCamera>("Security Camera (over the pad)");
+            ControlPanel pad = AnnexIn<ControlPanel>(room, "Pressure Pad (shutter)");
+            AccessDoor shutter = AnnexIn<AccessDoor>(room, "Service Shutter");
+            ControlPanel panel = AnnexPart<ControlPanel>("Control Panel (lockdown off)");
+            AccessDoor exit = AnnexExit(room);
+            GameObject lighting = FindNamed("Security Lighting (amber)"), systems = FindNamed("Core Systems (running)");
+
+            // The shut shutter hides the crate beyond it.
+            yield return StandAt(x0 + 13.5f, y0);
+            yield return SwapRefused(k1, SwapRejection.LineOfSightBlocked, "The shutter hides the crate beyond it.");
+
+            // On the pad: whenever the sweep finds them the camera holds the shutter down; out of view it rises.
+            yield return StandAt(x0 + 16f, y0);
+            yield return WaitRealUntil(() => cam.IsSeeing, 9f);
+            Assert.IsTrue(cam.IsSeeing, "The sweep passes over the pad.");
+            yield return WaitRealUntil(() => shutter.IsLockedDown, 2f);
+            Assert.IsTrue(shutter.IsLockedDown, "Seen on the pad, the shutter is held down.");
+            yield return WaitRealUntil(() => !cam.IsSeeing && shutter.State == AccessDoor.DoorState.Open, 10f);
+            Assert.AreEqual(AccessDoor.DoorState.Open, shutter.State, "Out of view, the pad raises it.");
+
+            // With it up: a swap through the doorway, the crate onto the pad, the protagonist beyond the shutter.
+            yield return SwapTaken(k1, "Through the open shutter.");
+            yield return WaitReal(0.6f);
+            Assert.IsTrue(pad.IsOccupied, "The crate now holds the pad.");
+
+            // Up onto the console, and a swap through the glass to the control platform.
+            yield return RunAndJump(x0 + 22.2f, x0 + 23.1f, y0 + 1.5f);
+            yield return SwapTaken(k2, "Through the glass onto the control platform.");
+            yield return WalkTo(x0 + 32.8f);
+            Assert.IsTrue(lighting.activeSelf && systems.activeSelf && cam.IsActive, "Lockdown: amber lights, systems and camera running.");
+            yield return UsePanel(panel, "The last panel.");
+            yield return WaitReal(0.3f);
+            Assert.IsFalse(cam.IsActive, "The camera goes off.");
+            Assert.IsFalse(lighting.activeSelf, "The amber security lighting goes off.");
+            Assert.IsFalse(systems.activeSelf, "The systems go off.");
+            yield return WaitRealUntil(() => exit.State == AccessDoor.DoorState.Open, 5f);
+            Assert.AreEqual(AccessDoor.DoorState.Open, exit.State, "The exit opens.");
+            yield return WalkTo(x0 + 47f);
+            Assert.Greater(X, x0 + 46f, "Out of the core.");
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level05Annex_TheLargeDoorOpensItself_TheProtagonistWalksOn_IntoTheCentralCore()
+        {
+            yield return Load(LevelAnnex);
+            DoorOpensItself opens = AnnexPart<DoorOpensItself>("Annex Door Opens Itself");
+            ScriptedRun walk = Object.FindAnyObjectByType<ScriptedRun>(FindObjectsInactive.Include);
+            Assert.AreEqual(Level06, walk.NextScene, "On into the Central Core.");
+            Assert.AreEqual("ACCESSING SECTOR", walk.LoadingMessage);
+            Vector3 trigger = opens.transform.position;
+            yield return StandAt(trigger.x - 4f, trigger.y - 2f);
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => opens.Opened && walk.Started, 8f);
+            yield return ReleaseAll();
+            Assert.IsTrue(opens.Opened, "The large door opens by itself.");
+            Assert.IsTrue(walk.Started, "The protagonist walks on.");
+            yield return WaitRealUntil(() => SceneManager.GetActiveScene().name == Level06, 25f);
+            Assert.AreEqual(Level06, SceneManager.GetActiveScene().name, "The Central Core loads.");
+        }
+
         //==================== LEVEL 4 =====================
         // L04 opens with the protagonist landing from the hole above; tests of the level itself start once control is back.
         private IEnumerator WaitForTheLanding()
@@ -2682,7 +3697,9 @@ namespace TheSpaceBetween.Tests
                                         || (animator.IsInTransition(0) && animator.GetNextAnimatorStateInfo(0).IsName("Roll")));
         }
 
-        [UnityTest, Timeout(90000)]
+        // The Containment Wing left the build on 14 Dec 2026 (the Lockdown Annex follows the Displacement Gallery), so
+        // Continue can no longer load it by name. The scene itself is unchanged; restore it to the build to run this again.
+        [UnityTest, Timeout(90000), Ignore("L04_ContainmentWing is out of the build since 14 Dec 2026: Continue cannot load it by name.")]
         public IEnumerator Level04_TheLandingPlaysOnlyAtTheStart_StartingFurtherOnSkipsIt()
         {
             yield return Load(Level04);
