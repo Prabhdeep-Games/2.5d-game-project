@@ -7396,6 +7396,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4207909732714817516, guid: 20eb857666dbd374495f02250912e74e, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 5093980586393371112, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: m_Range
       value: 18.386084
@@ -89905,8 +89909,8 @@ Transform:
   m_GameObject: {fileID: 811823772}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 70.5, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalPosition: {x: 72.79, y: 0, z: 0}
+  m_LocalScale: {x: 1.1916, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 2018446595}
@@ -160170,6 +160174,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4207909732714817516, guid: 20eb857666dbd374495f02250912e74e, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 5093980586393371112, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: m_Range
       value: 18.386084
@@ -166301,7 +166309,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startSizeY:
       serializedVersion: 2
-      minMaxState: 0
+      minMaxState: 3
       scalar: 1
       minScalar: 1
       maxCurve:
@@ -166354,7 +166362,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startSizeZ:
       serializedVersion: 2
-      minMaxState: 0
+      minMaxState: 3
       scalar: 1
       minScalar: 1
       maxCurve:
@@ -166407,7 +166415,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startRotationX:
       serializedVersion: 2
-      minMaxState: 0
+      minMaxState: 3
       scalar: 0
       minScalar: 0
       maxCurve:
@@ -166460,7 +166468,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startRotationY:
       serializedVersion: 2
-      minMaxState: 0
+      minMaxState: 3
       scalar: 0
       minScalar: 0
       maxCurve:
@@ -173168,7 +173176,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1641171044104710138, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 1.3215545
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1641171044104710138, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: m_LocalPosition.y
@@ -173364,7 +173372,7 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 1d6dde87d2f0f554f830163862b1abdc, type: 2}
     - target: {fileID: 8764529084575952049, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: m_LocalScale.x
-      value: 23.726807
+      value: 14.836084
       objectReference: {fileID: 0}
     - target: {fileID: 8764529084575952049, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: m_LocalScale.y
@@ -197392,6 +197400,10 @@ PrefabInstance:
     - target: {fileID: 4032485135666022498, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4207909732714817516, guid: 20eb857666dbd374495f02250912e74e, type: 3}
+      propertyPath: m_IsActive
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 5093980586393371112, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: m_Range
