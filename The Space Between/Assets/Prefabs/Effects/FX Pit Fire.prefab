@@ -27,8 +27,8 @@ Transform:
   m_GameObject: {fileID: 1201740505616601968}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 3.5875, z: 0.6}
-  m_LocalScale: {x: 17.85, y: 7.175, z: 1}
+  m_LocalPosition: {x: 0, y: 2.05, z: 0.4}
+  m_LocalScale: {x: 3.85, y: 4.1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 4032485135666022498}
@@ -117,7 +117,7 @@ Transform:
   m_GameObject: {fileID: 1309397860966882552}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 3.8500001, z: -0.90000004}
+  m_LocalPosition: {x: 0, y: 2.2, z: -0.6}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -135,7 +135,7 @@ Light:
   m_Type: 2
   m_Color: {r: 1, g: 0.56, b: 0.24, a: 1}
   m_Intensity: 5
-  m_Range: 22
+  m_Range: 8
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -889,7 +889,7 @@ ParticleSystem:
     donutRadius: 0.2
     m_Position: {x: 0, y: 0.4, z: 0}
     m_Rotation: {x: 0, y: 0, z: 0}
-    m_Scale: {x: 17.5, y: 0.4, z: 4.2}
+    m_Scale: {x: 3.5, y: 0.4, z: 2.8}
     placementMode: 0
     m_MeshMaterialIndex: 0
     m_MeshNormalOffset: 0
@@ -1087,7 +1087,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 162
+      scalar: 36
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -5725,7 +5725,7 @@ ParticleSystem:
     donutRadius: 0.2
     m_Position: {x: 0, y: 2.6, z: 0}
     m_Rotation: {x: 0, y: 0, z: 0}
-    m_Scale: {x: 17.5, y: 0.6, z: 4.2}
+    m_Scale: {x: 3.5, y: 0.6, z: 2.8}
     placementMode: 0
     m_MeshMaterialIndex: 0
     m_MeshNormalOffset: 0
@@ -5923,7 +5923,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 72
+      scalar: 16
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -9925,8 +9925,8 @@ Transform:
   m_GameObject: {fileID: 4207909732714817516}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 7.85, z: -2.95}
-  m_LocalScale: {x: 18.45, y: 9.4, z: 1}
+  m_LocalPosition: {x: 0, y: 5, z: -1.95}
+  m_LocalScale: {x: 4.45, y: 6.4, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 4032485135666022498}
@@ -10660,7 +10660,7 @@ ParticleSystem:
     donutRadius: 0.2
     m_Position: {x: 0, y: 3.4, z: 0}
     m_Rotation: {x: 0, y: 0, z: 0}
-    m_Scale: {x: 17.5, y: 0.5, z: 4.2}
+    m_Scale: {x: 3.5, y: 0.5, z: 2.8}
     placementMode: 0
     m_MeshMaterialIndex: 0
     m_MeshNormalOffset: 0
@@ -10858,7 +10858,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 18
+      scalar: 4
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -14851,7 +14851,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 11.66051, y: 2.062, z: 1}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 2556244119653940732}
@@ -14876,9 +14876,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1eff5a2abdc44b04d840dac76a5843ed, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.PitFire
-  width: 18
-  depth: 6
-  flameHeight: 7
+  width: 4
+  depth: 4
+  flameHeight: 4
   flameSheets:
   - {fileID: 51706358804878679}
   - {fileID: 3339766457916348781}
@@ -14929,8 +14929,8 @@ Transform:
   m_GameObject: {fileID: 7745226144266736930}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 3.4125, z: -0.6}
-  m_LocalScale: {x: 17.85, y: 6.825, z: 1}
+  m_LocalPosition: {x: 0, y: 1.95, z: -0.4}
+  m_LocalScale: {x: 3.85, y: 3.9, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 4032485135666022498}
@@ -15019,8 +15019,8 @@ Transform:
   m_GameObject: {fileID: 7958656766795778743}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 3.5, z: 0}
-  m_LocalScale: {x: 17.85, y: 7, z: 1}
+  m_LocalPosition: {x: 0, y: 2, z: 0}
+  m_LocalScale: {x: 3.85, y: 4, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 4032485135666022498}

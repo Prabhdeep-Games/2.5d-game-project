@@ -134,7 +134,7 @@ namespace TheSpaceBetween
         public static bool IsSelected(GeneratedRoom room)
         {
             // The event can arrive after the selection is set from code, so a change of the active object also counts.
-            int key = UnityEditor.Selection.activeInstanceID * 31 + UnityEditor.Selection.count;
+            int key = UnityEditor.Selection.activeEntityId.GetHashCode() * 31 + UnityEditor.Selection.count;
             if (selectionChanged || key != selectionKey)
             {
                 selectionKey = key;

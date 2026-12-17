@@ -32972,6 +32972,7 @@ MonoBehaviour:
   contactPushIn: -3
   contactPullBack: 7
   jumpPushIn: -4
+  jumpTakeOverSeconds: 0.5
   wallJumpHint: Wall Jump
   recoveryHint: Hold To Continue
   logAscent: 0
