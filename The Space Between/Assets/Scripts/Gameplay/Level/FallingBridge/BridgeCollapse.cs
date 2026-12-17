@@ -164,6 +164,9 @@ namespace TheSpaceBetween
         [Tooltip("Game seconds after the impact before the front starts moving.")]
         [SerializeField, Min(0f)] private float frontDelay = 1.2f;
 
+        [Tooltip("Used instead of Front Delay when a cutscene started the collapse (Begin Now). Counted from the impact, so it covers the rest of the cutscene plus the head start the player gets once control is back.")]
+        [SerializeField, Min(0f)] private float cutsceneFrontDelay = 3.5f;
+
         [Tooltip("Speed of the front when the player is exactly Target Gap ahead of it, in units per second.")]
         [SerializeField, Min(0f)] private float baseSpeed = 7f;
 
@@ -310,6 +313,7 @@ namespace TheSpaceBetween
         private bool hazardsAtCheckpoint;
         private bool captured;
         private float startedAt;
+        private float headStart;
         private float shiverUntil;
 
         /// <summary>The impact: the collapse has begun.</summary>
@@ -424,7 +428,7 @@ namespace TheSpaceBetween
                     return;
                 }
 
-                Begin();
+                Begin(frontDelay);
             }
 
             if (state == CollapseState.Done)
@@ -465,18 +469,19 @@ namespace TheSpaceBetween
 
         //==================== THE COLLAPSE =====================
         /// <summary>
-        /// Starts the collapse now, exactly as the player entering the Trigger would. For a cutscene such as the drone
-        /// encounter, whose signal calls it when the drones hit the bridge. Ignored once the collapse has begun.
+        /// Starts the collapse now, as the player entering the Trigger would, but with Cutscene Front Delay before the
+        /// front moves: the player stands still through the cutscene and needs time to take in the break and run. For the
+        /// drone encounter, whose signal calls it when the drones hit the bridge. Ignored once the collapse has begun.
         /// </summary>
         public void BeginNow()
         {
             if (state == CollapseState.Waiting && player != null)
             {
-                Begin();
+                Begin(cutsceneFrontDelay);
             }
         }
 
-        private void Begin()
+        private void Begin(float delay)
         {
             if (!captured)
             {
@@ -486,6 +491,7 @@ namespace TheSpaceBetween
             float now = Time.time;
             state = CollapseState.Collapsing;
             startedAt = now;
+            headStart = delay;
             attempts++;
             frontX = frontStartX;
             frontActive = false;
@@ -566,7 +572,7 @@ namespace TheSpaceBetween
         {
             if (!frontActive)
             {
-                if (now - startedAt < frontDelay)
+                if (now - startedAt < headStart)
                 {
                     return;
                 }

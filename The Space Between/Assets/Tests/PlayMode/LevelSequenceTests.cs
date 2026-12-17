@@ -4979,6 +4979,8 @@ namespace TheSpaceBetween.Tests
             double controlBackAt = -1.0;
             var cameras = new HashSet<string>();
             GameObject[] drones = { droneA, droneB };
+            ParticleSystem sparks = encounter.transform.Find("Collision Sparks").GetComponent<ParticleSystem>();
+            bool sparked = false;
             yield return WaitRealUntil(() =>
             {
                 bool playing = director.state == UnityEngine.Playables.PlayState.Playing;
@@ -5010,7 +5012,7 @@ namespace TheSpaceBetween.Tests
                 }
 
                 // From the Timeline's first evaluation (the frame Play() is called, it has not run yet) to the clip that turns it back on.
-                if (playing && t > 0.05 && t < 4.7)
+                if (playing && t > 0.05 && t < 8.1)
                 {
                     triggerStayedOff &= !collapseTrigger.activeSelf;
                 }
@@ -5021,12 +5023,12 @@ namespace TheSpaceBetween.Tests
                     dronesAtBreak = Mathf.Max(droneA.transform.position.x, droneB.transform.position.x);
                 }
 
-                if (musicAfterHit < 0f && playing && t > 2.5)
+                if (musicAfterHit < 0f && playing && t > 3.3)
                 {
                     musicAfterHit = music.time;
                 }
 
-                if (playing && t > 4.3 && Unity.Cinemachine.CinemachineImpulseManager.Instance.GetImpulseAt(Camera.main.transform.position, true, 1, out Vector3 shake, out Quaternion _))
+                if (playing && t > 7.5 && Unity.Cinemachine.CinemachineImpulseManager.Instance.GetImpulseAt(Camera.main.transform.position, true, 1, out Vector3 shake, out Quaternion _))
                 {
                     shakeOnReturn = Mathf.Max(shakeOnReturn, shake.magnitude);
                 }
@@ -5036,8 +5038,9 @@ namespace TheSpaceBetween.Tests
                     controlBackAt = t;
                 }
 
+                sparked |= playing && t > 3.2 && t < 4.0 && sparks.particleCount > 0;
                 return controlBackAt >= 0.0 || !playing;
-            }, 8f);
+            }, 12f);
 
             bool sawApproach = false;
             bool sawBridgeStart = false;
@@ -5048,13 +5051,17 @@ namespace TheSpaceBetween.Tests
             }
 
             Assert.GreaterOrEqual(controlBackAt, 0.0, $"Control comes back as the encounter ends. {Describe()}");
-            Assert.That(controlBackAt, Is.InRange(4.4, 4.8), $"Quickly: {controlBackAt:F2} s after it began.");
+            Assert.That(controlBackAt, Is.InRange(7.8, 8.2), $"Once the break has been seen: {controlBackAt:F2} s after it began.");
+            Assert.IsTrue(sparked, "The collision throws sparks.");
+            Assert.IsFalse(collapse.FrontMoving, "The collapse waits while control comes back, so there is time to run.");
+            Assert.IsTrue(collapse.IsDown(start), $"The collapse starts at the bridge start: '{collapse.BodyOf(start).name}' (from x {collapse.LeftOf(start):F1}) goes first.");
+            Assert.AreEqual(1, collapse.Fallen, "And only there, for now.");
             Assert.Less(closestPair, 0.8f, $"The two drones meet head on: {closestPair:F2} m apart.");
-            Assert.That(closestPairAt, Is.InRange(2.3, 2.5), $"At the collision, {closestPairAt:F2} s in.");
+            Assert.That(closestPairAt, Is.InRange(3.1, 3.3), $"At the collision, {closestPairAt:F2} s in.");
             Assert.IsTrue(flewPast, "Damaged, they fly past the protagonist towards the bridge start.");
             Assert.Greater(closestToProtagonist, 2f, $"Neither comes at the protagonist: closest {closestToProtagonist:F2} m.");
             Assert.IsFalse(hunting, "They are props: their hunting is off, so they never catch.");
-            Assert.That(brokeAt, Is.InRange(3.7, 3.95), $"They break the bridge as they hit it, {brokeAt:F2} s in.");
+            Assert.That(brokeAt, Is.InRange(5.5, 5.75), $"They break the bridge as they hit it, {brokeAt:F2} s in.");
             Assert.Less(dronesAtBreak, -23f, $"At its start, by the pier: drones at x {dronesAtBreak:F1}.");
             Assert.IsTrue(triggerStayedOff, "The Collapse Trigger waits out the cinematic, so only the drones start the collapse.");
             Assert.AreEqual(1, collapse.Attempts, "The collapse starts once.");
@@ -5066,9 +5073,6 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual("CM Follow Camera", ActiveCamera(), "The follow camera has the protagonist again: side view, as before.");
 
             // The collapse begins at the bridge start and comes on towards the protagonist.
-            yield return WaitRealUntil(() => collapse.Fallen > 0, 1f);
-            Assert.IsTrue(collapse.IsDown(start), $"The collapse starts at the bridge start: '{collapse.BodyOf(start).name}' (from x {collapse.LeftOf(start):F1}) goes first.");
-            Assert.AreEqual(1, collapse.Fallen, "And only there, for now.");
             float frontAtHandOver = collapse.FrontX;
 
             // Straight into the run: the keys held through the cutscene carry on, and the run is the one it always was.
@@ -5135,12 +5139,17 @@ namespace TheSpaceBetween.Tests
             Press(keyboard.dKey);
             yield return WaitRealUntil(() => plays > 0, 4f);
             Assert.AreEqual(1, plays, $"Leaving the observation point and walking on plays the encounter. At {player.transform.position}");
-            yield return WaitRealUntil(() => collapse.HasStarted && !player.ControlLocked, 7f);
+            yield return WaitRealUntil(() => collapse.HasStarted && !player.ControlLocked, 12f);
             Assert.IsTrue(collapse.HasStarted && !player.ControlLocked, "The drones start the collapse, and control comes back.");
             Assert.AreEqual(1, collapse.Attempts);
 
-            // Standing still on the span: caught, and the run starts again from its start.
+            // There is time to take it in: the front waits before it comes on.
             yield return ReleaseAll();
+            float controlBack = Time.time;
+            yield return WaitRealUntil(() => collapse.FrontMoving, 4f);
+            Assert.That(Time.time - controlBack, Is.InRange(1.3f, 1.9f), $"The head start after the cutscene: {Time.time - controlBack:F2} s.");
+
+            // Standing still on the span: caught, and the run starts again from its start.
             yield return WaitRealUntil(() => player.transform.position.y < -3f, 8f);
             Assert.Less(player.transform.position.y, -3f, $"Standing still is caught. At {player.transform.position}");
             yield return WaitRealUntil(() => collapse.State == BridgeCollapse.CollapseState.Waiting && player.IsGrounded && !FacilityUI.Current.IsReturning, 10f);
