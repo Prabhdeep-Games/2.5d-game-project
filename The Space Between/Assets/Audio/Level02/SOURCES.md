@@ -1,8 +1,8 @@
 # Level 2 (Industrial Transportation Complex): sounds
 
 Every file here was synthesised from scratch on 13 Dec 2026 by
-`04_documentation/audio_tools/make_l02_sounds.py`, except L02_Lava_Pour, synthesised on 14 Dec 2026 by
-`04_documentation/audio_tools/make_l02_lava_sound.py` (all seeded, so they can be made again exactly). No recordings, no
+`04_documentation/audio_tools/make_l02_sounds.py` (removed 17 Dec 2026 at the user's request; the sounds it made are kept), except L02_Lava_Pour, synthesised on 14 Dec 2026 by
+`04_documentation/audio_tools/make_l02_lava_sound.py` (removed 17 Dec 2026 at the user's request; the sounds it made are kept) (all seeded, so they can be made again exactly). No recordings, no
 downloads and no third-party material went into them, so nothing here needs a credit. They are placeholders.
 
 | File | Used by | What it is |

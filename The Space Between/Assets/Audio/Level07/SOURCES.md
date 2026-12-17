@@ -1,7 +1,7 @@
 # Level 7 (The Falling Bridge): falling-figure sounds
 
 Every file here was synthesised from scratch on 9 Dec 2026 by
-`04_documentation/audio_tools/make_l07_sounds.py` (seeded, so it can be made again exactly). No recordings, no
+`04_documentation/audio_tools/make_l07_sounds.py` (removed 17 Dec 2026 at the user's request; the sounds it made are kept) (seeded, so it can be made again exactly). No recordings, no
 downloads and no third-party material went into them, so nothing here needs a credit.
 
 | Files | Used by | What it is |
@@ -30,7 +30,7 @@ chamber). No credits are listed yet: the user will add them once everything is i
   percussive hits or a steady pulse than take 1.
 - **Vocal check:** not run this time (the faster-whisper packages used on 8 Dec are no longer installed). The words
   field held only structure tags, so no sung words were asked for.
-- **The cut** (60 BPM, one bar = 4 s), by `04_documentation/audio_tools/cut_l07_chamber_music.py` (it remakes both files exactly from take 1):
+- **The cut** (60 BPM, one bar = 4 s), by `04_documentation/audio_tools/cut_l07_chamber_music.py` (removed 17 Dec 2026 at the user's request; the sounds it made are kept) (it remakes both files exactly from take 1):
   - A long dark room tail was added under the whole take (synthetic, seeded noise impulse, about 6 s, 22% wet).
   - Intro = bars 0-9 (40 s). It opens from a muffled 350 Hz low-pass to the full range and rises 9 dB, so the music
     starts quietly and develops.
