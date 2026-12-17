@@ -23,21 +23,30 @@ float FireValueNoise(float2 p)
     return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
 }
 
-// Five octaves, each a little rotated so the layers don't line up. Returns roughly 0..1, mean 0.5.
+// How many octaves FireFbm adds up. Each one is a full noise lookup for every pixel of every flame layer, so this is
+// the main cost of the fire. 3 since 17 Dec 2026 (was 5): the two finest octaves added grain too small to see from
+// the game camera, and about 40% of the noise work.
+#ifndef FIRE_FBM_OCTAVES
+#define FIRE_FBM_OCTAVES 3
+#endif
+
+// FIRE_FBM_OCTAVES octaves, each a little rotated so the layers don't line up. Returns roughly 0..1, mean 0.5.
 float FireFbm(float2 p)
 {
     const float2x2 turn = float2x2(1.6, 1.2, -1.2, 1.6);
     float value = 0.0;
     float amplitude = 0.5;
+    float total = 0.0;
     [unroll]
-    for (int octave = 0; octave < 5; octave++)
+    for (int octave = 0; octave < FIRE_FBM_OCTAVES; octave++)
     {
         value += amplitude * FireValueNoise(p);
+        total += amplitude;
         p = mul(turn, p) + float2(3.1, 7.7);
         amplitude *= 0.5;
     }
 
-    return value / 0.96875;
+    return value / total;
 }
 
 #endif

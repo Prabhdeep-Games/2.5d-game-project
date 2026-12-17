@@ -1,6 +1,8 @@
 // Heat shimmer over a fire: the scene behind wobbles as if seen through rising hot air. It reads the camera's
 // opaque texture (on in PC_RPAsset), so it bends walls and floors but not other effects, and draws just before
 // the other transparent effects so the flames stay on top. Strongest at the bottom of the quad, gone at its edges.
+// Fade Starts and Gone At set where, up the quad, the shimmer starts to fade and where it has gone (shares of the
+// quad's height). The defaults, 0.35 and 1, are the original fade, so existing materials look the same.
 Shader "TheSpaceBetween/Heat Haze"
 {
     Properties
@@ -8,6 +10,8 @@ Shader "TheSpaceBetween/Heat Haze"
         _Strength ("Strength (share of the screen)", Range(0, 0.02)) = 0.004
         _Scale ("Ripple Size (across, up)", Vector) = (2.2, 1.4, 0, 0)
         _Speed ("Rise Speed", Float) = 1.8
+        _FadeStart ("Fade Starts (share of the height)", Range(0, 1)) = 0.35
+        _FadeEnd ("Gone At (share of the height)", Range(0, 1)) = 1
     }
 
     SubShader
@@ -36,6 +40,8 @@ Shader "TheSpaceBetween/Heat Haze"
                 float _Strength;
                 float4 _Scale;
                 float _Speed;
+                float _FadeStart;
+                float _FadeEnd;
             CBUFFER_END
 
             struct Attributes
@@ -69,7 +75,7 @@ Shader "TheSpaceBetween/Heat Haze"
                 float2 wobble = float2(FireValueNoise(p + float2(0.0, -t)), FireValueNoise(p * 1.3 + float2(7.1, -t * 1.2))) - 0.5;
 
                 float sides = smoothstep(0.0, 0.2, input.uv.x) * smoothstep(0.0, 0.2, 1.0 - input.uv.x);
-                float rise = smoothstep(0.0, 0.15, input.uv.y) * (1.0 - smoothstep(0.35, 1.0, input.uv.y));
+                float rise = smoothstep(0.0, 0.15, input.uv.y) * (1.0 - smoothstep(_FadeStart, max(_FadeEnd, _FadeStart + 0.001), input.uv.y));
                 float mask = sides * rise;
 
                 float2 screenUV = input.screenPos.xy / input.screenPos.w;
