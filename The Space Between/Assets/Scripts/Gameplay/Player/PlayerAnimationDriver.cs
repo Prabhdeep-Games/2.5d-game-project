@@ -14,6 +14,8 @@ namespace TheSpaceBetween
     ///   IsWallRunning  bool   on a surface in a wall run
     ///   IsTraversing   bool   the body is still turning to a new surface direction (a curve, or attaching to a wall)
     ///   IsSliding      bool   sliding along the ground
+    ///   TimeToLand     float  seconds until the feet reach the ground while falling (99 when not falling or no ground
+    ///                         below), so the legs can reach for the floor before the landing instead of after it. Optional.
     /// One-shot events are triggers, set when the movement raises the matching event:
     ///   Jump, WallJump, Swap
     ///   Land      a landing at least Min Landing Speed hard
@@ -41,6 +43,10 @@ namespace TheSpaceBetween
         private static readonly int LandId = Animator.StringToHash("Land");
         private static readonly int HardLandId = Animator.StringToHash("HardLand");
         private static readonly int SwapId = Animator.StringToHash("Swap");
+        private static readonly int TimeToLandId = Animator.StringToHash("TimeToLand");
+
+        // TimeToLand when the player is not falling towards any ground.
+        private const float NoLanding = 99f;
 
         // The states that play a running stride: on the ground, along a wall, and while the body turns onto a surface.
         private static readonly int LocomotionStateId = Animator.StringToHash("Locomotion");
@@ -56,7 +62,7 @@ namespace TheSpaceBetween
         // The states of the player controllers, so the debug field can name the current one.
         private static readonly string[] KnownStates =
         {
-            "Idle", "Run", "Locomotion", "Jump", "Fall", "Land", RollState, "Slide", "WallRun", "Traverse", "WallJump", "Swap"
+            "Idle", "Run", "Locomotion", "Jump", "Fall", "LandReach", "Land", RollState, "Slide", "WallRun", "Traverse", "WallJump", "Swap"
         };
 
         //==================== REFERENCES =====================
@@ -71,6 +77,12 @@ namespace TheSpaceBetween
 
         [Tooltip("Fall height in metres (1 world unit is 1 m), from the highest point in the air down to the ground, at which a landing becomes the landing roll. The player is 2 m tall and an ordinary jump peaks 1.8 m up. Without a Roll state in the Animator controller, every landing is a normal one.")]
         [SerializeField, Min(0f)] private float hardLandingHeight = 6f;
+
+        [Tooltip("How far below the feet, in metres, the ground is looked for while falling, to work out the TimeToLand parameter. The Animator's LandReach transitions decide how early the legs reach for the floor.")]
+        [SerializeField, Min(0.5f)] private float landingLookDistance = 6f;
+
+        [Tooltip("Seconds of sideways travel ahead of the feet that are also checked for ground, so a run onto a ledge is seen coming.")]
+        [SerializeField, Min(0f)] private float landingLookAheadSeconds = 0.1f;
 
         //==================== SMOOTHING =====================
         [Header("Smoothing")]
@@ -97,11 +109,18 @@ namespace TheSpaceBetween
         [Tooltip("How the last landing was played, with its fall height and impact speed.")]
         [ReadOnly, SerializeField] private string lastLanding = "none yet";
 
+        [Tooltip("Seconds until the feet reach the ground, as passed to the Animator (99: not falling, or no ground below).")]
+        [ReadOnly, SerializeField] private float timeToLand = NoLanding;
+
         private PlaceholderPlayerController movement;
         private SwapAbility swapAbility;
         private bool animatorReady;
         private bool hasRollState;
         private int strideHandedTo;
+        private bool hasTimeToLand;
+        private CharacterController body;
+        private float lastVerticalSpeed;
+        private readonly RaycastHit[] groundHits = new RaycastHit[8];
 
         /// <summary>The name of the Animator state the body is in right now, or "none".</summary>
         public string CurrentState => currentState;
@@ -123,6 +142,8 @@ namespace TheSpaceBetween
             }
 
             animatorReady = CheckAnimator();
+            hasTimeToLand = animatorReady && HasParameter("TimeToLand");
+            body = GetComponent<CharacterController>();
         }
 
         // The Animator has bound its controller by now, so its states can be looked up.
@@ -178,6 +199,11 @@ namespace TheSpaceBetween
             animator.SetBool(IsWallRunningId, movement.IsWallRunning);
             animator.SetBool(IsTraversingId, movement.IsTraversing);
             animator.SetBool(IsSlidingId, movement.IsSliding);
+            if (hasTimeToLand)
+            {
+                timeToLand = TimeToLand();
+                animator.SetFloat(TimeToLandId, timeToLand);
+            }
 
             // A landing only plays on the ground it happened on. Jumping straight off again, or landing into a slide,
             // drops it, so it cannot fire later in mid-air.
@@ -251,6 +277,59 @@ namespace TheSpaceBetween
         {
             Vector3 velocity = movement.Velocity;
             return movement.IsGrounded || movement.IsWallRunning ? velocity.magnitude : Mathf.Abs(velocity.x);
+        }
+
+        // Seconds until the feet touch the ground, from the gap below them, the fall speed and how fast it is growing.
+        // Without it the falling pose (legs tucked up) was still showing when the body hit the floor, and the legs
+        // dropped to the floor in the 0.1 s after: the landing looked late and floaty.
+        private float TimeToLand()
+        {
+            Vector3 velocity = movement.Velocity;
+            float fallAcceleration = Time.deltaTime > 0f ? Mathf.Clamp((lastVerticalSpeed - velocity.y) / Time.deltaTime, 0f, 60f) : 0f;
+            lastVerticalSpeed = velocity.y;
+
+            if (body == null || movement.IsGrounded || movement.IsWallRunning || movement.IsSliding || velocity.y > -0.5f)
+            {
+                return NoLanding;
+            }
+
+            Vector3 sideways = new Vector3(velocity.x, 0f, velocity.z) * landingLookAheadSeconds;
+            float gap = Mathf.Min(GroundBelow(Vector3.zero), GroundBelow(sideways));
+            if (float.IsInfinity(gap))
+            {
+                return NoLanding;
+            }
+
+            // gap = speed * t + acceleration * t * t / 2
+            float speed = -velocity.y;
+            return fallAcceleration > 0.01f
+                ? (Mathf.Sqrt(speed * speed + 2f * fallAcceleration * gap) - speed) / fallAcceleration
+                : gap / speed;
+        }
+
+        // The gap between the soles and the walkable ground below, or infinity when there is none within reach.
+        private float GroundBelow(Vector3 offset)
+        {
+            float scale = transform.lossyScale.y;
+            float radius = body.radius * scale;
+            float probeRadius = radius * 0.9f;
+            Vector3 lowSphere = transform.TransformPoint(body.center) + Vector3.down * (body.height * 0.5f * scale - radius) + offset;
+            int count = Physics.SphereCastNonAlloc(lowSphere, probeRadius, Vector3.down, groundHits, landingLookDistance, ~0, QueryTriggerInteraction.Ignore);
+
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = groundHits[i];
+                if (hit.distance <= 0f || hit.normal.y < 0.5f || hit.collider.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+
+                // The probe is a little narrower than the body, and the controller counts as grounded within its skin.
+                best = Mathf.Min(best, Mathf.Max(0f, hit.distance - (radius - probeRadius) - body.skinWidth));
+            }
+
+            return best;
         }
 
         //==================== EVENTS =====================
