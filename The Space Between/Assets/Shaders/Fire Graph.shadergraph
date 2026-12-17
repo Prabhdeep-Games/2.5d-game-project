@@ -402,9 +402,6 @@
         },
         {
             "m_Id": "0993c47261864fa48fff0d3d7390e4ac"
-        },
-        {
-            "m_Id": "6aa8cc48b809406b82e4dbff7e4fb12c"
         }
     ],
     "m_Edges": [
@@ -2688,8 +2685,8 @@
     "m_ObjectId": "0a6a34cd631f4dfa8896c9a889408614",
     "m_Title": "1  Where and when: world position, time, seed",
     "m_Position": {
-        "x": -4205.599609375,
-        "y": -620.7999877929688
+        "x": -4205.60009765625,
+        "y": -620.800048828125
     }
 }
 
@@ -3547,8 +3544,8 @@
     "m_ObjectId": "1bf6a20fbcdf4436afcd5cc4986569b2",
     "m_Title": "8  Light out: colour x coverage x brightness",
     "m_Position": {
-        "x": 4294.3994140625,
-        "y": -520.7999877929688
+        "x": 4294.39990234375,
+        "y": -520.800048828125
     }
 }
 
@@ -5001,8 +4998,8 @@
     "m_ObjectId": "38518db327c9482688bae9ed5079af38",
     "m_Title": "3  The flames: noise rising through the world",
     "m_Position": {
-        "x": -1205.599853515625,
-        "y": -580.7999877929688
+        "x": -1205.5999755859375,
+        "y": -580.800048828125
     }
 }
 
@@ -5384,8 +5381,8 @@
     "m_ObjectId": "407a8d7d9f5c4a0fb356aeb2df97039f",
     "m_Title": "4  Swell: how tall the fire stands along the burner",
     "m_Position": {
-        "x": -1205.599853515625,
-        "y": 19.2000732421875
+        "x": -1205.5999755859375,
+        "y": 19.199951171875
     }
 }
 
@@ -6090,7 +6087,7 @@
     "m_Title": "5  Flame shape: how hot each point is",
     "m_Position": {
         "x": 432.0,
-        "y": -622.39990234375
+        "y": -622.4000244140625
     }
 }
 
@@ -7349,8 +7346,8 @@
     "m_ObjectId": "62a64aa265374ccd8e8b716d7baf56fc",
     "m_Title": "6  Colour: blackbody ramp, hot to cool",
     "m_Position": {
-        "x": 3012.80029296875,
-        "y": -749.5999145507813
+        "x": 3012.7998046875,
+        "y": -749.6000366210938
     }
 }
 
@@ -7932,26 +7929,6 @@
     "m_PreviewMode": 0,
     "m_CustomColors": {
         "m_SerializableColors": []
-    }
-}
-
-{
-    "m_SGVersion": 0,
-    "m_Type": "UnityEditor.ShaderGraph.StickyNoteData",
-    "m_ObjectId": "6aa8cc48b809406b82e4dbff7e4fb12c",
-    "m_Title": "Fire Graph",
-    "m_Content": "A node-for-node copy of the sheet mode of TheSpaceBetween/Fire (Assets/Shaders/Fire.shader), for viewing and experimenting.\nThe game still uses the code shader. Differences: Simple Noise has 3 layers and its own hash (the code uses 5 rotated layers), so the flame pattern differs in detail; fog fades to the fog colour instead of black; the particle (Round) mode is not included.\nRead it left to right, groups 1 to 8.",
-    "m_TextSize": 0,
-    "m_Theme": 0,
-    "m_Position": {
-        "serializedVersion": "2",
-        "x": -4200.0,
-        "y": -843.2000122070313,
-        "width": 640.0,
-        "height": 133.294921875
-    },
-    "m_Group": {
-        "m_Id": ""
     }
 }
 
@@ -9520,8 +9497,8 @@
     "m_ObjectId": "896969fc85f24928959a5457489d4979",
     "m_Title": "7  Coverage, and a soft edge where flames meet a surface",
     "m_Position": {
-        "x": 3034.3994140625,
-        "y": 191.199951171875
+        "x": 3034.39990234375,
+        "y": 191.19989013671876
     }
 }
 
@@ -13678,7 +13655,7 @@
     "m_Title": "2  Turbulence: a slower noise that bends the flames",
     "m_Position": {
         "x": -2818.39990234375,
-        "y": -600.7999877929688
+        "y": -600.800048828125
     }
 }
 
