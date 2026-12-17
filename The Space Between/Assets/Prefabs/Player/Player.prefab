@@ -567,7 +567,7 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
-  m_Volume: 0.5778378
+  m_Volume: 1
   m_Pitch: 1
   Loop: 0
   Mute: 0
@@ -768,7 +768,7 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
-  m_Volume: 0.5778378
+  m_Volume: 1
   m_Pitch: 1
   Loop: 0
   Mute: 0
@@ -912,7 +912,7 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 0
-  m_Volume: 0.5778378
+  m_Volume: 1
   m_Pitch: 1
   Loop: 1
   Mute: 0
