@@ -167,6 +167,7 @@ namespace TheSpaceBetween
         private VisualElement letterboxBottom;
         private float letterbox;
         private VisualElement messageLayer;
+        private Coroutine notice;
         private Label messageTitle;
         private Label messageSubtitle;
         private VisualElement loadingLayer;
@@ -908,6 +909,36 @@ namespace TheSpaceBetween
             messageSubtitle.text = subtitle ?? string.Empty;
             messageSubtitle.style.opacity = string.IsNullOrEmpty(subtitle) ? 0f : 1f;
             FadeTo(messageLayer, 1f, seconds);
+        }
+
+        /// <summary>
+        /// A message that goes away by itself after the given real seconds. It never covers the return after a failure, and
+        /// leaves the line alone when something else has written on it meanwhile.
+        /// </summary>
+        public void ShowNotice(string text, float seconds)
+        {
+            if (IsReturning || IsLeaving || IsEnding)
+            {
+                return;
+            }
+
+            if (notice != null)
+            {
+                StopCoroutine(notice);
+            }
+
+            notice = StartCoroutine(Notice(text, seconds));
+        }
+
+        private IEnumerator Notice(string text, float seconds)
+        {
+            ShowMessage(text, null, 0.2f, false);
+            yield return new WaitForSecondsRealtime(seconds);
+            notice = null;
+            if (messageTitle.text == text)
+            {
+                HideMessage(0.3f);
+            }
         }
 
         /// <summary>Fades in the second line under the message.</summary>

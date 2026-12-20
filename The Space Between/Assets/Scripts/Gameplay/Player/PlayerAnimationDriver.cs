@@ -194,7 +194,7 @@ namespace TheSpaceBetween
             }
 
             animator.SetFloat(SpeedId, LocomotionSpeed(), speedDampSeconds, Time.deltaTime);
-            animator.SetFloat(VerticalSpeedId, movement.Velocity.y);
+            animator.SetFloat(VerticalSpeedId, VerticalSpeed());
             animator.SetBool(IsGroundedId, movement.IsGrounded);
             animator.SetBool(IsWallRunningId, movement.IsWallRunning);
             animator.SetBool(IsTraversingId, movement.IsTraversing);
@@ -279,16 +279,23 @@ namespace TheSpaceBetween
             return movement.IsGrounded || movement.IsWallRunning ? velocity.magnitude : Mathf.Abs(velocity.x);
         }
 
+        // Positive while rising, negative while falling, whichever way the player's gravity points.
+        private float VerticalSpeed()
+        {
+            return movement.Velocity.y * movement.Up.y;
+        }
+
         // Seconds until the feet touch the ground, from the gap below them, the fall speed and how fast it is growing.
         // Without it the falling pose (legs tucked up) was still showing when the body hit the floor, and the legs
         // dropped to the floor in the 0.1 s after: the landing looked late and floaty.
         private float TimeToLand()
         {
             Vector3 velocity = movement.Velocity;
-            float fallAcceleration = Time.deltaTime > 0f ? Mathf.Clamp((lastVerticalSpeed - velocity.y) / Time.deltaTime, 0f, 60f) : 0f;
-            lastVerticalSpeed = velocity.y;
+            float vertical = VerticalSpeed();
+            float fallAcceleration = Time.deltaTime > 0f ? Mathf.Clamp((lastVerticalSpeed - vertical) / Time.deltaTime, 0f, 60f) : 0f;
+            lastVerticalSpeed = vertical;
 
-            if (body == null || movement.IsGrounded || movement.IsWallRunning || movement.IsSliding || velocity.y > -0.5f)
+            if (body == null || movement.IsGrounded || movement.IsWallRunning || movement.IsSliding || vertical > -0.5f)
             {
                 return NoLanding;
             }
@@ -301,7 +308,7 @@ namespace TheSpaceBetween
             }
 
             // gap = speed * t + acceleration * t * t / 2
-            float speed = -velocity.y;
+            float speed = -vertical;
             return fallAcceleration > 0.01f
                 ? (Mathf.Sqrt(speed * speed + 2f * fallAcceleration * gap) - speed) / fallAcceleration
                 : gap / speed;
@@ -313,14 +320,14 @@ namespace TheSpaceBetween
             float scale = transform.lossyScale.y;
             float radius = body.radius * scale;
             float probeRadius = radius * 0.9f;
-            Vector3 lowSphere = transform.TransformPoint(body.center) + Vector3.down * (body.height * 0.5f * scale - radius) + offset;
-            int count = Physics.SphereCastNonAlloc(lowSphere, probeRadius, Vector3.down, groundHits, landingLookDistance, ~0, QueryTriggerInteraction.Ignore);
+            Vector3 lowSphere = transform.TransformPoint(body.center) - movement.Up * (body.height * 0.5f * scale - radius) + offset;
+            int count = Physics.SphereCastNonAlloc(lowSphere, probeRadius, -movement.Up, groundHits, landingLookDistance, ~0, QueryTriggerInteraction.Ignore);
 
             float best = float.PositiveInfinity;
             for (int i = 0; i < count; i++)
             {
                 RaycastHit hit = groundHits[i];
-                if (hit.distance <= 0f || hit.normal.y < 0.5f || hit.collider.transform.IsChildOf(transform))
+                if (hit.distance <= 0f || hit.normal.y * movement.Up.y < 0.5f || hit.collider.transform.IsChildOf(transform))
                 {
                     continue;
                 }

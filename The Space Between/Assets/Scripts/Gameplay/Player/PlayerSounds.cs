@@ -350,7 +350,7 @@ namespace TheSpaceBetween
         }
 
         //==================== SURFACES =====================
-        // What the feet are on, when it has steps of its own: straight down from the body, ignoring triggers.
+        // What the feet are on, when it has steps of its own: straight down from the body (the player's own down), ignoring triggers.
         private FootstepSurface GroundSurface()
         {
             if (player == null)
@@ -359,7 +359,7 @@ namespace TheSpaceBetween
             }
 
             Vector3 from = player.transform.position;
-            if (!Physics.Raycast(from, Vector3.down, out RaycastHit hit, GroundProbeDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (!Physics.Raycast(from, -player.Up, out RaycastHit hit, GroundProbeDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 LastSurface = null;
                 return null;
