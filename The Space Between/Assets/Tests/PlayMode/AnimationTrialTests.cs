@@ -926,9 +926,9 @@ namespace TheSpaceBetween.Tests
             float letGoY = Y;
 
             // Shift is still held: the movement key alone is enough to let go.
+            // There are 0.2 s to change over to the other key, so the wall lets go just after that.
             Release(keyboard.dKey);
-            yield return null;
-            yield return null;
+            yield return WaitUntil(() => !controller.IsWallRunning, 0.3f);
             Assert.IsFalse(controller.IsWallRunning, "Releasing the movement key should let go of the wall.");
 
             float furthest = 0f;

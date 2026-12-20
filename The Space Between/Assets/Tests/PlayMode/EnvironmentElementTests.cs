@@ -612,7 +612,7 @@ namespace TheSpaceBetween.Tests
             yield return null;
             yield return null;
             Assert.IsTrue(securityCamera.IsAlarmed);
-            Assert.AreEqual("Spotted", securityCamera.AlarmText);
+            Assert.AreEqual(string.Empty, securityCamera.AlarmText, "No words over the player: the breach line is the Facility UI's.");
 
             securityCamera.ClearAlarm();
             Assert.IsTrue(securityCamera.IsAlarmed, "Clearing does nothing while the player is still in view.");

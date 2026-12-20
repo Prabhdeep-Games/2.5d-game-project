@@ -294,6 +294,57 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest]
+        public IEnumerator EitherKeyAlone_KeepsTheWallRun_AndChangingBetweenThemNeverDropsThePlayer()
+        {
+            BuildVerticalWall();
+            BuildPlayer();
+            yield return null;
+            yield return HoldKeys(run: true);
+            yield return WaitForWallRun();
+
+            // Both keys at once read as nothing; then A alone; then, after a moment with neither, D alone.
+            Press(keyboard.aKey);
+            yield return StaysOnTheWall(0.12f, "With both keys held");
+            Release(keyboard.dKey);
+            yield return StaysOnTheWall(0.25f, "With A alone");
+            Release(keyboard.aKey);
+            yield return StaysOnTheWall(0.08f, "Between letting go of one key and pressing the other");
+            Press(keyboard.dKey);
+            yield return StaysOnTheWall(0.15f, "With D alone");
+
+            Release(keyboard.dKey);
+            float end = Time.time + 0.5f;
+            while (controller.IsWallRunning && Time.time < end)
+            {
+                yield return null;
+            }
+
+            Assert.IsFalse(controller.IsWallRunning, "Letting go of both still lets go of the wall.");
+        }
+
+        // The short grace for changing hands (0.2 s) passes first, and nothing more.
+        private IEnumerator LetsGoOfTheWall(string why)
+        {
+            float released = Time.time;
+            while (controller.IsWallRunning && Time.time - released < 0.3f)
+            {
+                yield return null;
+            }
+
+            Assert.IsFalse(controller.IsWallRunning, why);
+        }
+
+        private IEnumerator StaysOnTheWall(float seconds, string when)
+        {
+            float end = Time.time + seconds;
+            while (Time.time < end)
+            {
+                yield return null;
+                Assert.IsTrue(controller.IsWallRunning, $"{when}, the wall run goes on. At {playerObject.transform.position}");
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ReleasingTheDirection_LetsGoOfTheWall_AndFallsToTheFloor()
         {
             BuildVerticalWall();
@@ -310,9 +361,7 @@ namespace TheSpaceBetween.Tests
 
             // Run is still held, but without a movement key the player lets go.
             Release(keyboard.dKey);
-            yield return null;
-            yield return null;
-            Assert.IsFalse(controller.IsWallRunning, "Releasing the movement key should let go of the wall.");
+            yield return LetsGoOfTheWall("Releasing the movement key should let go of the wall.");
 
             float land = Time.time + 3f;
             while (!controller.IsGrounded && Time.time < land)
@@ -356,9 +405,7 @@ namespace TheSpaceBetween.Tests
 
             // Letting go of the direction too leaves the wall.
             Release(keyboard.dKey);
-            yield return null;
-            yield return null;
-            Assert.IsFalse(controller.IsWallRunning, "Releasing the direction lets go of the wall.");
+            yield return LetsGoOfTheWall("Releasing the direction lets go of the wall.");
         }
 
         [UnityTest]
