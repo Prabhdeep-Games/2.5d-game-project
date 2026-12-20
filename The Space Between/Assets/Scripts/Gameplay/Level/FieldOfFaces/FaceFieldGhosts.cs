@@ -5,10 +5,11 @@ using UnityEngine;
 namespace TheSpaceBetween
 {
     /// <summary>
-    /// The ghosts of the Field of Faces. They appear only when the protagonist jumps there:
-    /// - a small ghost (the protagonist's shape) rises where each jump from the ground takes off;
-    /// - a large, skull-faced ghost rises behind a heavy landing at the end of a jump (a jump down a terrace drop), at most
-    ///   one per Large Cooldown. Walking or running, and walking off an edge without jumping, raise nothing.
+    /// The ghosts of the Field of Faces. They appear only when the protagonist lands from a jump there:
+    /// - a small ghost (the protagonist's shape) rises where each jump comes down;
+    /// - with a Large Prefab, a large ghost also rises behind a heavy landing (a jump down a terrace drop), at most one per
+    ///   Large Cooldown. Level 7 leaves it empty, so there are only small ones.
+    /// Taking off, walking or running, and walking off an edge without jumping, raise nothing.
     /// They are only seen: they rise out of the plates a little behind the route, hang and fade, and never move towards
     /// the player, touch them or stand in their way.
     ///
@@ -27,17 +28,17 @@ namespace TheSpaceBetween
         [SerializeField] private FaceField field;
 
         //==================== SMALL GHOSTS =====================
-        [Header("Small Ghosts (jumps)")]
+        [Header("Small Ghosts (landings from a jump)")]
         [Tooltip("The small ghost. It needs a Face Ghost on its root.")]
         [SerializeField] private FaceGhost smallPrefab;
 
-        [Tooltip("How many small ghosts there are. When all are showing, a jump raises none.")]
+        [Tooltip("How many small ghosts there are. When all are showing, a landing raises none.")]
         [SerializeField, Range(1, 8)] private int smallPool = 4;
 
         [Tooltip("How far behind the route a small ghost rises, in units of depth (Z).")]
         [SerializeField] private Vector2 smallDepth = new Vector2(1.2f, 3f);
 
-        [Tooltip("Where along X a small ghost rises, from the take-off, in units (negative is behind the player).")]
+        [Tooltip("Where along X a small ghost rises, from the landing, in units (negative is behind the player).")]
         [SerializeField] private Vector2 smallAlong = new Vector2(-0.8f, 1.2f);
 
         [Tooltip("Size of a small ghost.")]
@@ -45,7 +46,7 @@ namespace TheSpaceBetween
 
         //==================== LARGE GHOSTS =====================
         [Header("Large Ghosts (heavy landings from a jump)")]
-        [Tooltip("The large, open-mouthed ghost. It needs a Face Ghost on its root.")]
+        [Tooltip("The large, open-mouthed ghost. It needs a Face Ghost on its root. Empty means no large ghosts.")]
         [SerializeField] private FaceGhost largePrefab;
 
         [Tooltip("How many large ghosts there are.")]
@@ -153,7 +154,6 @@ namespace TheSpaceBetween
         {
             if (steps != null)
             {
-                steps.Jumped += OnJumped;
                 steps.Landed += OnLanded;
             }
 
@@ -170,7 +170,6 @@ namespace TheSpaceBetween
         {
             if (steps != null)
             {
-                steps.Jumped -= OnJumped;
                 steps.Landed -= OnLanded;
             }
 
@@ -200,7 +199,21 @@ namespace TheSpaceBetween
         }
 
         //==================== RESPONSES =====================
-        private void OnJumped(Vector3 takeOff)
+        private void OnLanded(FaceFieldSteps.Landing landing)
+        {
+            if (!landing.FromJump)
+            {
+                return;
+            }
+
+            RaiseSmall(landing.Point);
+            if (landing.Heavy && Time.time - lastLarge >= largeCooldown)
+            {
+                RaiseLarge(landing.Point);
+            }
+        }
+
+        private void RaiseSmall(Vector3 landed)
         {
             FaceGhost ghost = Free(small);
             if (ghost == null)
@@ -208,27 +221,22 @@ namespace TheSpaceBetween
                 return;
             }
 
-            Vector3 at = Place(takeOff, smallAlong, smallDepth);
+            Vector3 at = Place(landed, smallAlong, smallDepth);
             ghost.Show(at, Facing(), Range(smallScale), (float)random.NextDouble());
             smallRisen++;
             Count();
             SmallGhostRose?.Invoke(at);
         }
 
-        private void OnLanded(FaceFieldSteps.Landing landing)
+        private void RaiseLarge(Vector3 landed)
         {
-            if (!landing.Heavy || !landing.FromJump || Time.time - lastLarge < largeCooldown)
-            {
-                return;
-            }
-
             FaceGhost ghost = Free(large);
             if (ghost == null)
             {
                 return;
             }
 
-            Vector3 at = Place(landing.Point, largeAlong, largeDepth);
+            Vector3 at = Place(landed, largeAlong, largeDepth);
             ghost.Show(at, Facing(), Range(largeScale), (float)random.NextDouble());
             lastLarge = Time.time;
             largeRisen++;
