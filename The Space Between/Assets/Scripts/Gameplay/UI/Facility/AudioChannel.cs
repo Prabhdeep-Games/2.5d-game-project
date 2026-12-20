@@ -57,7 +57,9 @@ namespace TheSpaceBetween
 
         private void OnValidate()
         {
-            if (Application.isPlaying)
+            // Only a channel that is on in the game. Unity also calls this on the prefab file when it loads it during Play Mode,
+            // and the player's volume settings must never be written into the prefab.
+            if (Application.isPlaying && Active.Contains(this))
             {
                 Refresh();
             }

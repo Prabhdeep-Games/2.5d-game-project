@@ -7,6 +7,7 @@ namespace TheSpaceBetween
     /// The sound of the Field of Faces, answering how the protagonist moves:
     /// - Walking: a small clank of plates with each footstep (Walk Clanks), over the usual metal footsteps.
     /// - Running: faster, harder impacts (Run Clanks).
+    /// - Every second footstep: a short scream from under the foot (Step Screams, Steps Per Scream).
     /// - Landing: a heavier impact (Landing Impacts).
     /// - Heavy landing: a crash (Heavy Crashes) and a stronger scream far off (Distant Screams), with the large ghost.
     /// - A small ghost rising: a faint scream (Faint Screams).
@@ -56,6 +57,15 @@ namespace TheSpaceBetween
 
         //==================== SCREAMS =====================
         [Header("Screams (no words)")]
+        [Tooltip("Short screams that answer the footsteps, never the same one twice in a row. Empty is silent.")]
+        [SerializeField] private AudioClip[] stepScreams = new AudioClip[0];
+
+        [Tooltip("One scream on every this many footsteps, walking or running.")]
+        [SerializeField, Range(1, 12)] private int stepsPerScream = 2;
+
+        [Tooltip("Volume of a step scream.")]
+        [SerializeField, Range(0f, 1f)] private float stepScreamVolume = 0.45f;
+
         [Tooltip("A faint scream when a small ghost rises. Empty is silent.")]
         [SerializeField] private AudioClip[] faintScreams = new AudioClip[0];
 
@@ -139,11 +149,19 @@ namespace TheSpaceBetween
         [ReadOnly, SerializeField] private bool inSilence;
         [ReadOnly, SerializeField] private int oneShotsPlayed;
         [ReadOnly, SerializeField] private int voicesPlayed;
+        [ReadOnly, SerializeField] private int stepScreamsPlayed;
+
+        // At a run a scream starts about every 0.7 s and lasts 2.3 s: with four in turn, none is moved or bent while it sounds.
+        private const int StepScreamSources = 4;
 
         private readonly List<AudioSource> pool = new List<AudioSource>();
         private readonly Dictionary<AudioSource, float> behindBase = new Dictionary<AudioSource, float>();
+        private readonly List<AudioSource> screamPool = new List<AudioSource>();
         private System.Random random;
+        private System.Random screamRandom;
         private int next;
+        private int stepsCounted;
+        private int lastScream = -1;
         private float nextVoiceAt;
         private float silenceUntil;
         private float droneLevel = 1f;
@@ -155,24 +173,25 @@ namespace TheSpaceBetween
 
         public int VoicesPlayed => voicesPlayed;
 
+        /// <summary>Screams that answered a footstep.</summary>
+        public int StepScreamsPlayed => stepScreamsPlayed;
+
+        public int StepsPerScream => stepsPerScream;
+
         //==================== LIFECYCLE =====================
         private void Awake()
         {
             random = new System.Random(seed);
+            screamRandom = new System.Random(seed + 1);
             for (int i = 0; i < oneShotSources; i++)
             {
-                var holder = new GameObject("One Shot " + (i + 1));
-                holder.transform.SetParent(transform, false);
-                AudioChannel channel = holder.AddComponent<AudioChannel>();
-                AudioSource source = channel.Source;
-                source.playOnAwake = false;
-                source.spatialBlend = 0.6f;
-                source.rolloffMode = AudioRolloffMode.Linear;
-                source.minDistance = 25f;
-                source.maxDistance = 220f;
-                source.dopplerLevel = 0f;
-                channel.Refresh();
-                pool.Add(source);
+                pool.Add(MakeSource("One Shot " + (i + 1)));
+            }
+
+            // The step screams have their own sources: a clank on the same one would change the pitch of a scream still heard.
+            for (int i = 0; i < StepScreamSources; i++)
+            {
+                screamPool.Add(MakeSource("Step Scream " + (i + 1)));
             }
 
             foreach (AudioSource source in fadeBehind)
@@ -183,6 +202,22 @@ namespace TheSpaceBetween
                     behindBase.Add(source, channel != null ? channel.BaseVolume : source.volume);
                 }
             }
+        }
+
+        private AudioSource MakeSource(string sourceName)
+        {
+            var holder = new GameObject(sourceName);
+            holder.transform.SetParent(transform, false);
+            AudioChannel channel = holder.AddComponent<AudioChannel>();
+            AudioSource source = channel.Source;
+            source.playOnAwake = false;
+            source.spatialBlend = 0.6f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = 25f;
+            source.maxDistance = 220f;
+            source.dopplerLevel = 0f;
+            channel.Refresh();
+            return source;
         }
 
         private void OnEnable()
@@ -254,6 +289,12 @@ namespace TheSpaceBetween
         //==================== RESPONSES =====================
         private void OnStepped(FaceFieldSteps.Step step)
         {
+            stepsCounted++;
+            if (stepsCounted % stepsPerScream == 0)
+            {
+                PlayStepScream(step.Point);
+            }
+
             if ((float)random.NextDouble() > clankChance)
             {
                 return;
@@ -284,6 +325,32 @@ namespace TheSpaceBetween
         private void OnLargeGhost(Vector3 at)
         {
             // The heavy landing already sent a distant scream; the large ghost has none of its own.
+        }
+
+        private void PlayStepScream(Vector3 at)
+        {
+            if (stepScreams.Length == 0 || envelope <= 0.01f)
+            {
+                return;
+            }
+
+            int pick = screamRandom.Next(stepScreams.Length);
+            if (pick == lastScream)
+            {
+                pick = (pick + 1) % stepScreams.Length;
+            }
+
+            lastScream = pick;
+            if (stepScreams[pick] == null)
+            {
+                return;
+            }
+
+            AudioSource source = screamPool[stepScreamsPlayed % screamPool.Count];
+            source.transform.position = at;
+            source.pitch = Mathf.Lerp(0.95f, 1.05f, (float)screamRandom.NextDouble());
+            source.PlayOneShot(stepScreams[pick], stepScreamVolume * envelope);
+            stepScreamsPlayed++;
         }
 
         private void PlayDistantScream(Vector3 near)
