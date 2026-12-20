@@ -1,6 +1,6 @@
 # Level 7 (The Falling Bridge): falling-figure sounds
 
-Every file here was synthesised from scratch on 9 Dec 2026 by
+Every `FIG_` file here was synthesised from scratch on 9 Dec 2026 by
 `04_documentation/audio_tools/make_l07_sounds.py` (removed 17 Dec 2026 at the user's request; the sounds it made are kept) (seeded, so it can be made again exactly). No recordings, no
 downloads and no third-party material went into them, so nothing here needs a credit.
 
@@ -37,3 +37,23 @@ chamber). No credits are listed yet: the user will add them once everything is i
   - Loop = bars 10-33 (96 s, three 8-bar phrases). Its last 2 s are cross-faded into the 2 s just before its first bar,
     so the wrap continues the way the take does.
   - Peaks at -1 dBFS. 48 kHz stereo, 16-bit.
+
+## Skull chamber screams (added 19 Dec 2026)
+
+Seven recordings from Freesound (the first two by JohnsonBrandEditing), all CC0 1.0 (public domain, https://creativecommons.org/publicdomain/zero/1.0/).
+No credit is required; naming the authors is a courtesy. The public MP3 previews were downloaded with the user's approval.
+
+| Files | Recording | Used by (Field of Faces Audio) |
+|---|---|---|
+| SCR_Distant_01 | "human male scream 1", https://freesound.org/people/JohnsonBrandEditing/sounds/243377 | Voice Clips: now and then, from under the floor |
+| SCR_Distant_02 | "human male scream 2", https://freesound.org/people/JohnsonBrandEditing/sounds/243376 | Voice Clips |
+| SCR_Step_01 to 03 | three short pieces of "human male scream 1" | Step Screams: one on every second footstep |
+| SCR_Step_04 to 06 | three short pieces of "human male scream 2" | Step Screams |
+| SCR_Distant_03, SCR_Step_07 and 08 | "Man Screaming - Again" by esmayorga, https://freesound.org/people/esmayorga/sounds/569083 | Voice Clips, Step Screams (added 20 Dec 2026, as all below) |
+| SCR_Distant_04, SCR_Step_09 and 10 | "Wounded man scream" by joseppujol, https://freesound.org/people/joseppujol/sounds/221544 | Voice Clips, Step Screams |
+| SCR_Distant_05 to 07, SCR_Step_11 to 16 | "Man screaming.wav" by Archeos (six screams), https://freesound.org/people/Archeos/sounds/325548 | Voice Clips, Step Screams |
+| SCR_Distant_08, SCR_Step_17 and 18 | "A single scream of a young male" by akridiy, https://freesound.org/people/akridiy/sounds/759458 | Voice Clips, Step Screams |
+| SCR_Distant_09, SCR_Step_19 and 20 | "Scream 2" by ihitokage, https://freesound.org/people/ihitokage/sounds/656065 | Voice Clips, Step Screams |
+
+What was done to them: the start softened, low and high tones cut, darker echoes and a long dark hall added (synthetic), so
+they sound far away. 48 kHz mono, 16-bit.
