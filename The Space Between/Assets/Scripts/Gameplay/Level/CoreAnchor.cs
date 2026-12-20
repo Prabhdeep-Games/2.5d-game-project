@@ -5,7 +5,9 @@ namespace TheSpaceBetween
     /// <summary>
     /// One of the Central Core's anchors: a swap housing held in a cradle. The anchor counts as displaced the moment the
     /// housing leaves the cradle's Box Collider, which in practice means the player swapped with it. It stays displaced
-    /// afterwards, even if a room restart puts the housing back, so progress on the core is never lost to a fall.
+    /// until the room is restarted, which puts the housing back and the anchor with it.
+    /// Its light stays on when the anchor is displaced: the Core Shutdown switches every light off together, once the last
+    /// anchor is out.
     /// The collider should be a trigger on the Ignore Raycast layer, around the housing's resting place.
     /// </summary>
     [RequireComponent(typeof(BoxCollider))]
@@ -17,21 +19,25 @@ namespace TheSpaceBetween
         [Tooltip("The housing held in this cradle.")]
         [SerializeField] private Swappable anchor;
 
-        [Tooltip("Lit while the anchor holds, dark once it is displaced. Optional.")]
+        [Tooltip("Lit until the core goes down. Optional.")]
         [SerializeField] private Renderer indicator;
 
-        [Tooltip("The indicator's colour while the anchor holds: the restrained security amber.")]
+        [Tooltip("The indicator's colour while the core runs: the restrained security amber.")]
         [SerializeField] private Color holdingColor = new Color(0.827f, 0.631f, 0.302f);
 
-        [Tooltip("The indicator's colour once the anchor is displaced.")]
+        [Tooltip("The indicator's colour once the core is down.")]
         [SerializeField] private Color releasedColor = new Color(0.145f, 0.176f, 0.196f);
 
         [ReadOnly, SerializeField] private bool released;
 
         private BoxCollider cradle;
         private MaterialPropertyBlock block;
+        private RoomReset room;
 
         public bool Released => released;
+
+        /// <summary>Whether the anchor's light is on.</summary>
+        public bool IsLit { get; private set; }
 
         public Swappable Anchor => anchor;
 
@@ -44,7 +50,38 @@ namespace TheSpaceBetween
         private void Awake()
         {
             cradle = GetComponent<BoxCollider>();
-            Show(holdingColor, 3f);
+            SetLit(true);
+        }
+
+        private void Start()
+        {
+            room = RoomReset.FindOwner(transform.position);
+            if (room != null)
+            {
+                room.WasReset += OnRoomReset;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (room != null)
+            {
+                room.WasReset -= OnRoomReset;
+            }
+        }
+
+        // The restart has put the housing back already; Update looks afresh at whether it is in the cradle.
+        private void OnRoomReset()
+        {
+            released = false;
+            SetLit(true);
+        }
+
+        /// <summary>Switches the anchor's light on or off.</summary>
+        public void SetLit(bool lit)
+        {
+            IsLit = lit;
+            Show(lit ? holdingColor : releasedColor, lit ? 3f : 0f);
         }
 
         private void Update()
@@ -57,7 +94,6 @@ namespace TheSpaceBetween
             if (!cradle.bounds.Contains(anchor.Center))
             {
                 released = true;
-                Show(releasedColor, 0f);
             }
         }
 
