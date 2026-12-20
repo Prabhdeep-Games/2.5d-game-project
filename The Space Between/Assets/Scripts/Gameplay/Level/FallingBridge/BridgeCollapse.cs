@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEngine;
+using UnityEngine.Events;
 
 namespace TheSpaceBetween
 {
@@ -33,9 +34,13 @@ namespace TheSpaceBetween
     /// The camera shake is a Cinemachine Impulse (the follow camera has the listener). The camera also pushes in slowly
     /// over the last stretch (from Push In From X) and lets go at the final leap. Every sound slot may be left empty, in
     /// which case that moment is silent. It runs on game time, so it slows with slow motion and stops while paused.
+    ///
+    /// It also decides when the level's Tutorial Guide may flash RUN (put this in that hint's Only While): from the moment
+    /// the player really has control after the impact until they run.
     /// </summary>
-    public sealed class BridgeCollapse : MonoBehaviour
+    public sealed class BridgeCollapse : MonoBehaviour, TutorialGuide.IHintCondition
     {
+        private const float RunningSpeed = 6.5f;       // Faster than a walk: the player has answered the RUN prompt.
         private const float PushInHoldSeconds = 60f;   // Held until the final leap lets it go.
         private const float LeftPieceMargin = 0.1f;    // How far past a piece's end the player must be to have left it.
         private const float ShiverFrequency = 31f;
@@ -167,6 +172,9 @@ namespace TheSpaceBetween
         [Tooltip("Used instead of Front Delay when a cutscene started the collapse (Begin Now). Counted from the impact, so it covers the rest of the cutscene plus the head start the player gets once control is back.")]
         [SerializeField, Min(0f)] private float cutsceneFrontDelay = 3.5f;
 
+        [Tooltip("Shortest time the RUN prompt is shown once the player has control, in game seconds, so a player who is already holding run still sees it.")]
+        [SerializeField, Min(0f)] private float runPromptSeconds = 1f;
+
         [Tooltip("Speed of the front when the player is exactly Target Gap ahead of it, in units per second.")]
         [SerializeField, Min(0f)] private float baseSpeed = 7f;
 
@@ -228,6 +236,9 @@ namespace TheSpaceBetween
         [SerializeField, Min(0f)] private float impactForce = 1f;
 
         [SerializeField, Min(0f)] private float fallForce = 0.4f;
+
+        [Tooltip("Force of the shake as a piece cracks, before it falls. 0: no shake.")]
+        [SerializeField, Min(0f)] private float strainForce;
 
         [SerializeField, Min(0f)] private float sagForce = 0.7f;
 
@@ -292,6 +303,17 @@ namespace TheSpaceBetween
         [Tooltip("Seconds a piece cracks and shivers under a walking player before it drops.")]
         [SerializeField, Min(0f)] private float giveWaySeconds = 0.3f;
 
+        //==================== EVENTS =====================
+        [Header("Events")]
+        [Tooltip("Invoked at the impact, on every attempt: the bridge begins to fall apart.")]
+        [SerializeField] private UnityEvent beganEvent;
+
+        [Tooltip("Invoked at the final leap, as the last pieces follow.")]
+        [SerializeField] private UnityEvent finalLeapEvent;
+
+        [Tooltip("Invoked when a restart has put the bridge back.")]
+        [SerializeField] private UnityEvent restoredEvent;
+
         //==================== DEBUG =====================
         [Header("Debug")]
         [Tooltip("Write each step of the collapse to the Console.")]
@@ -315,6 +337,8 @@ namespace TheSpaceBetween
         private float startedAt;
         private float headStart;
         private float shiverUntil;
+        private bool askToRun;
+        private float inControlSince = -1f;
 
         /// <summary>The impact: the collapse has begun.</summary>
         public event System.Action Began;
@@ -366,6 +390,9 @@ namespace TheSpaceBetween
         public bool IsDown(int index) => Runtime(index).phase >= Phase.Falling;
 
         public bool IsStraining(int index) => Runtime(index).phase == Phase.Straining;
+
+        /// <summary>The RUN prompt: never while a cutscene or a menu still holds the controls.</summary>
+        public bool IsHintWanted(string hintName) => state == CollapseState.Collapsing && askToRun && inControlSince >= 0f;
 
         /// <summary>How far a piece has sagged, in units.</summary>
         public float SagOf(int index) => Runtime(index).sag;
@@ -437,6 +464,7 @@ namespace TheSpaceBetween
             }
 
             float now = Time.time;
+            UpdateRunPrompt(now);
             AdvanceFront(dt, now);
 
             float x = player.transform.position.x;
@@ -499,8 +527,11 @@ namespace TheSpaceBetween
             Play(impactClip);
             Shake(impactImpulse, impactForce);
             walkMeter = 0f;
+            askToRun = true;
+            inControlSince = -1f;
             Log($"impact (attempt {attempts})");
             Began?.Invoke();
+            beganEvent?.Invoke();
 
             for (int i = 0; i < pieces.Count; i++)
             {
@@ -509,6 +540,28 @@ namespace TheSpaceBetween
                     Strain(i, now, behindStrainSeconds);
                 }
             }
+        }
+
+        private void UpdateRunPrompt(float now)
+        {
+            if (!askToRun)
+            {
+                return;
+            }
+
+            if (player.ControlLocked || TutorialGuide.HiddenByInterface)
+            {
+                inControlSince = -1f;
+                return;
+            }
+
+            if (inControlSince < 0f)
+            {
+                inControlSince = now;
+            }
+
+            bool running = player.IsRunning && player.IsGrounded && player.Speed > RunningSpeed;
+            askToRun = !running || now - inControlSince < runPromptSeconds;
         }
 
         // Walking or standing on a collapsing piece fills the meter; running drains it. A full meter breaks the piece.
@@ -677,6 +730,7 @@ namespace TheSpaceBetween
             r.phaseStart = now;
             r.strainSeconds = seconds;
             Play(crackClip);
+            Shake(fallImpulse, strainForce);
             EmitDebris(r, debrisOnStrain);
             Log($"'{pieces[index].body.name}' strains");
         }
@@ -732,6 +786,7 @@ namespace TheSpaceBetween
             Shake(impactImpulse, cascadeForce);
             Log($"the final leap: {cascadeOrder.Count} more pieces follow");
             CascadeStarted?.Invoke(from);
+            finalLeapEvent?.Invoke();
         }
 
         private float Distance(int index, float x)
@@ -950,6 +1005,7 @@ namespace TheSpaceBetween
             Physics.SyncTransforms();
             Log("the bridge is back");
             Restored?.Invoke();
+            restoredEvent?.Invoke();
         }
 
         // After the leap, a fall into the chasm returns the player to the platform, not to the start of the run.

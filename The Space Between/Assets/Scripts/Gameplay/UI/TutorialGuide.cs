@@ -106,7 +106,7 @@ namespace TheSpaceBetween
             public bool security;
             [Tooltip("Optional: a component that implements TutorialGuide.IHintCondition; the hint shows only while it says so.")]
             public MonoBehaviour onlyWhile;
-            [Tooltip("The key pulses gently, to draw the eye to it.")]
+            [Tooltip("The key pulses gently, to draw the eye to it. A hint without a key, such as RUN, pulses as a whole.")]
             public bool blinkKey;
             [Tooltip("The hint stands beside the character instead of at the top of the screen.")]
             public bool nearPlayer;
@@ -204,11 +204,13 @@ namespace TheSpaceBetween
         private Hint currentHint;
         private Hint shownHintSource;
         private string shownRawText;
+        private float shownSince;
         private bool hintPlacedNearPlayer;
 
         // Where a hint beside the character sits, in reference pixels from the character's screen point.
         private static readonly Vector2 NearPlayerOffset = new Vector2(0f, 170f);
         private const float BlinkPeriod = 1.1f;
+        private const float WordFlashPeriod = 0.5f;
         private const float BlinkLowest = 0.35f;
 
         //==================== READ ACCESS =====================
@@ -508,6 +510,7 @@ namespace TheSpaceBetween
                 if (hintGroup.alpha <= 0f)
                 {
                     shownHint = wantedHint;
+                    shownSince = Time.unscaledTime;
                     shownHintSource = currentHint;
                     shownRawText = currentHint != null ? currentHint.text : null;
                     hintLabel.text = shownHint ?? string.Empty;
@@ -547,7 +550,9 @@ namespace TheSpaceBetween
             }
         }
 
-        // A hint marked Blink Key pulses its key softly while it is fully shown. The text itself never changes, only the key's opacity.
+        // A hint marked Blink Key pulses its key softly while it is fully shown, or all of it when it names no key. The text
+        // itself never changes, only the opacity. A word without a key is an order and is short: it flashes quicker, counted
+        // from the moment it appears, so it looks the same every time.
         private void BlinkKey()
         {
             if (shownHintSource == null || !shownHintSource.blinkKey || shownHint == null || shownRawText == null || shownHint != wantedHint)
@@ -555,9 +560,17 @@ namespace TheSpaceBetween
                 return;
             }
 
-            float wave = 0.5f + 0.5f * Mathf.Cos(Time.unscaledTime * Mathf.PI * 2f / BlinkPeriod);
+            bool hasKey = Token.IsMatch(shownRawText);
+            float turns = hasKey ? Time.unscaledTime / BlinkPeriod : (Time.unscaledTime - shownSince) / WordFlashPeriod;
+            float wave = 0.5f + 0.5f * Mathf.Cos(turns * Mathf.PI * 2f);
             Color tint = shownHintSource.security ? securityColor : keyColor;
             tint.a = Mathf.Lerp(BlinkLowest, 1f, wave);
+            if (!hasKey)
+            {
+                hintLabel.color = tint;
+                return;
+            }
+
             hintLabel.text = FillWithAlpha(shownRawText, device, tint);
         }
 

@@ -22,6 +22,8 @@ namespace TheSpaceBetween
     ///
     /// While the panel is on, every linked mechanism is switched away from the power it started with: an
     /// unpowered door is powered, a powered camera is switched off. Switching the panel off restores them.
+    ///
+    /// Restarting the room the panel stands in switches it off again, a latched one too, so the room starts over whole.
     /// </summary>
     public class ControlPanel : MonoBehaviour
     {
@@ -168,6 +170,7 @@ namespace TheSpaceBetween
         private Collider playerCollider;
         private float lastOccupiedTime = float.NegativeInfinity;
         private bool wasOccupied;
+        private RoomReset room;
 
         //==================== OUTPUTS =====================
         public bool IsOn => isOn;
@@ -334,6 +337,19 @@ namespace TheSpaceBetween
             }
 
             ShowState();
+            room = RoomReset.FindOwner(transform.position);
+            if (room != null)
+            {
+                room.WasReset += OnRoomReset;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (room != null)
+            {
+                room.WasReset -= OnRoomReset;
+            }
         }
 
         private void OnEnable()
@@ -399,6 +415,16 @@ namespace TheSpaceBetween
         }
 
         //==================== PRIVATE =====================
+        // The restart: off again, silently, and whatever it had switched goes back with it. A pad looks at what stands on
+        // it afresh in the next Update.
+        private void OnRoomReset()
+        {
+            lastOccupiedTime = float.NegativeInfinity;
+            isOccupied = false;
+            wasOccupied = false;
+            SetOn(false);
+        }
+
         private void OnInteractPerformed(InputAction.CallbackContext context)
         {
             if (GameplayHold.Active)

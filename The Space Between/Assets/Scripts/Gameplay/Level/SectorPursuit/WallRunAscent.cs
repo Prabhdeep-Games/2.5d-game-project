@@ -18,6 +18,8 @@ namespace TheSpaceBetween
     /// - A fall (landing anywhere below the exit after the climb began) fades out, puts the player back in front of the
     ///   first wall, runs them up to it in slow motion and then freezes time with HOLD RUN + RIGHT TO CONTINUE until
     ///   exactly that is held. Nothing can fall while frozen; pausing is respected; normal time always comes back.
+    /// - The drones hunt all the way up: being reached by one fails the room (CONTAINED) like anywhere else in the chase,
+    ///   and the climb starts over at the first wall. Every attempt gets its slow motion back, after a fall or a catch.
     /// - The backdrop starts with the climb and stops at the platform.
     /// </summary>
     [DefaultExecutionOrder(-50)]
@@ -79,11 +81,14 @@ namespace TheSpaceBetween
 
         //==================== SLOW MOTION =====================
         [Header("Slow Motion")]
-        [Tooltip("The Wall Run Start moment at the first wall. Played once.")]
+        [Tooltip("The Wall Run Start moment at the first wall. Once per attempt.")]
         [SerializeField] private SlowMotionMoment firstContactMoment;
 
-        [Tooltip("The Before Wall Jump moment at the first transfer. Played again after a fall until the transfer works.")]
+        [Tooltip("The Before Wall Jump moment at the first transfer. Once per attempt.")]
         [SerializeField] private SlowMotionMoment firstJumpMoment;
+
+        [Tooltip("The moment off the top of the last wall. Once per attempt.")]
+        [SerializeField] private SlowMotionMoment offTheTopMoment;
 
         [Tooltip("Game speed of the slow-motion run up after a fall.")]
         [SerializeField, Range(0.1f, 1f)] private float recoveryScale = 0.3f;
@@ -263,9 +268,6 @@ namespace TheSpaceBetween
         private void BeginClimb()
         {
             state = AscentState.Climbing;
-
-            // On the walls a fall is handled by the recovery, so the drones keep after the player but no longer catch them.
-            HoldCatching(true);
             lastWallSide = SideOf(player.transform.position);
             if (backdrop != null)
             {
@@ -337,7 +339,7 @@ namespace TheSpaceBetween
                 backdrop.Finish();
             }
 
-            // The drones keep after the protagonist across the platform (trailing, never catching) until the endpoint takes over.
+            // The drones keep after the protagonist across the platform until the endpoint takes over.
             Log("on the upper platform");
         }
 
@@ -389,11 +391,7 @@ namespace TheSpaceBetween
                 }
             }
 
-            if (!firstTransferDone && firstJumpMoment != null)
-            {
-                firstJumpMoment.Rearm();
-            }
-
+            RearmMoments();
             if (guide != null)
             {
                 guide.Rearm(wallJumpHint);
@@ -534,23 +532,19 @@ namespace TheSpaceBetween
                     framing.ClearPulses();
                 }
 
-                if (!firstTransferDone && firstJumpMoment != null)
-                {
-                    firstJumpMoment.Rearm();
-                }
-
+                RearmMoments();
                 state = AscentState.Waiting;
-                HoldCatching(false);
             }
         }
 
-        private void HoldCatching(bool held)
+        // A new attempt: every slow motion of the climb may play once more.
+        private void RearmMoments()
         {
-            foreach (SecurityDrone drone in drones)
+            foreach (SlowMotionMoment moment in new[] { firstContactMoment, firstJumpMoment, offTheTopMoment })
             {
-                if (drone != null)
+                if (moment != null)
                 {
-                    drone.HoldCatching(held);
+                    moment.Rearm();
                 }
             }
         }

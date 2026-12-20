@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace TheSpaceBetween
 {
@@ -18,8 +19,8 @@ namespace TheSpaceBetween
     ///   while out of the camera's view, so it is never seen jumping forward.
     /// - Within Capture Gap of the player for Capture Seconds, it catches them: the player's room fails with the title
     ///   CONTAINED, and the drone goes back behind the room's start while the view is dark.
-    /// - Trailing: once the player is past Capture Until (climbing the shaft), it follows up the route without catching,
-    ///   kept Trail Gap behind, so it is glimpsed below.
+    /// - Past Climb From the player is on the walls of the shaft: the hunt goes on up the route in the same way, without
+    ///   ever waiting, and touching the player is enough to catch them.
     /// - Holding and Exiting: the endpoint stops it, then sends it along the rest of the route at Exit Speed.
     /// - Patrol (a scene without a player, such as the main menu): it floats along its route back and forth, easing in
     ///   and out, drifting and leaning into its moves, and now and then stops to look at something that caught its eye
@@ -40,7 +41,6 @@ namespace TheSpaceBetween
             Revealing,
             Searching,
             Pursuing,
-            Trailing,
             Holding,
             Exiting,
             Gone,
@@ -113,19 +113,28 @@ namespace TheSpaceBetween
         [Tooltip("...for this many seconds in a row.")]
         [SerializeField, Min(0.1f)] private float captureSeconds = 1f;
 
-        [Tooltip("Past this distance along the route the player is climbing: no more catching, only trailing.")]
-        [SerializeField] private float captureUntil = float.PositiveInfinity;
+        [Tooltip("Past this distance along the route the player is climbing: the drone also catches them by touching them.")]
+        [FormerlySerializedAs("captureUntil")]
+        [SerializeField] private float climbFrom = float.PositiveInfinity;
+
+        [Tooltip("How close the drone must come to the middle of a climbing player to touch them, in world units.")]
+        [SerializeField, Min(0.1f)] private float touchDistance = 1.2f;
 
         [Tooltip("After a room is restarted, the drone waits this far behind the room's start.")]
         [SerializeField, Min(0f)] private float resetGap = 12f;
 
         //==================== TRAIL AND EXIT =====================
-        [Header("Trail And Exit")]
-        [SerializeField, Min(1f)] private float trailGap = 12f;
-
-        [SerializeField, Min(0f)] private float trailSpeed = 6.5f;
-
+        [Header("Exit")]
         [SerializeField, Min(0f)] private float exitSpeed = 7f;
+
+        [Tooltip("A drone that is out of view when it leaves starts this far outside the edge of the view, however far behind it was left. 0: from where it waits.")]
+        [SerializeField, Min(0f)] private float exitLead;
+
+        [Tooltip("Optional: leaves level with this drone instead of behind it, so both come into view together.")]
+        [SerializeField] private SecurityDrone exitBeside;
+
+        [Tooltip("Where it flies beside that drone, so the two do not overlap.")]
+        [SerializeField] private Vector3 exitBesideOffset = new Vector3(0f, 1.3f, 0.8f);
 
         [Tooltip("At the endpoint, a drone further back than this (plus 8) waits this far behind instead, out of view.")]
         [SerializeField, Min(0f)] private float holdBehind = 28f;
@@ -184,7 +193,7 @@ namespace TheSpaceBetween
         private readonly Plane[] frustum = new Plane[6];
         private float stateSeconds;
         private float captureTimer;
-        private bool catchingHeld;
+        private Vector3 exitOffset;
         private float playerDistanceHint = -1f;
         private float bobPhase;
         private bool patrolForward = true;
@@ -220,19 +229,6 @@ namespace TheSpaceBetween
         public float CaptureSeconds => captureSeconds;
 
         public int Catches => catches;
-
-        /// <summary>True while something else handles failure (the shaft climb has its own fall recovery): it still chases, but never catches.</summary>
-        public bool CatchingHeld => catchingHeld;
-
-        /// <summary>Stops or allows catching. The drone keeps chasing either way.</summary>
-        public void HoldCatching(bool held)
-        {
-            catchingHeld = held;
-            if (held)
-            {
-                captureTimer = 0f;
-            }
-        }
 
         public DroneRoute Route => route;
 
@@ -310,9 +306,6 @@ namespace TheSpaceBetween
                     break;
                 case DroneState.Pursuing:
                     Pursue(dt);
-                    break;
-                case DroneState.Trailing:
-                    Trail(dt);
                     break;
                 case DroneState.Exiting:
                     Exit(dt);
@@ -407,8 +400,35 @@ namespace TheSpaceBetween
                 return;
             }
 
+            if (exitLead > 0f && route != null && !IsVisible())
+            {
+                routeDistance = Mathf.Max(routeDistance, EdgeOfViewAhead() - exitLead);
+                Place(0f);
+            }
+
             SetLight(true);
             SetState(DroneState.Exiting);
+        }
+
+        // Where the rest of the route first comes into view, as a distance along it. The drone's own place when it never does.
+        private float EdgeOfViewAhead()
+        {
+            Camera view = Camera.main;
+            if (view == null)
+            {
+                return routeDistance;
+            }
+
+            GeometryUtility.CalculateFrustumPlanes(view, frustum);
+            for (float along = routeDistance; along < route.Length; along += 0.5f)
+            {
+                if (GeometryUtility.TestPlanesAABB(frustum, new Bounds(route.PointAt(along), Vector3.one)))
+                {
+                    return along;
+                }
+            }
+
+            return routeDistance;
         }
 
         /// <summary>
@@ -460,7 +480,7 @@ namespace TheSpaceBetween
             routeDistance = Mathf.Max(playerDistance - behind - slotBehind, 0f);
             captureTimer = 0f;
             reach = 0f;
-            SetState(playerDistance > captureUntil ? DroneState.Trailing : searchAgain ? DroneState.Searching : DroneState.Pursuing);
+            SetState(searchAgain ? DroneState.Searching : DroneState.Pursuing);
             Place(0f);
         }
 
@@ -686,12 +706,6 @@ namespace TheSpaceBetween
 
         private void Pursue(float dt)
         {
-            if (playerDistance > captureUntil)
-            {
-                SetState(DroneState.Trailing);
-                return;
-            }
-
             float wanted = playerDistance - slotBehind;
             float speed = gap - slotBehind > leashGap ? (IsVisible() ? chaseSpeed : catchUpSpeed) : pursuitSpeed;
             routeDistance = Mathf.Min(routeDistance + speed * dt, Mathf.Max(wanted - 0.5f, routeDistance));
@@ -701,35 +715,23 @@ namespace TheSpaceBetween
             float closeness = Mathf.Clamp01(1f - (gap - slotBehind) / (captureGap * 2f));
             reach = Mathf.MoveTowards(reach, closeness * reachDown, 2f * dt);
 
-            bool inReach = gap - slotBehind <= captureGap && gap > -1f && !catchingHeld && ControlIsWithPlayer();
+            bool inReach = gap - slotBehind <= captureGap && gap > -1f && ControlIsWithPlayer();
             captureTimer = inReach ? captureTimer + dt : 0f;
-            if (captureTimer >= captureSeconds)
+            if (captureTimer >= captureSeconds || TouchesClimber())
             {
                 Catch();
-            }
-        }
-
-        // Climbing after the player: kept Trail Gap behind like a pursuit, at Chase Speed while in view (so it keeps up with
-        // the climb on screen) and Catch Up Speed only out of view, so it is never seen jumping forward. It never catches.
-        private void Trail(float dt)
-        {
-            float wanted = playerDistance - trailGap - slotBehind;
-            float behind = wanted - routeDistance;
-            float speed = behind > leashGap ? (IsVisible() ? chaseSpeed : catchUpSpeed) : behind > 0.5f ? chaseSpeed : trailSpeed;
-            routeDistance = Mathf.Min(routeDistance + speed * dt, Mathf.Max(wanted, routeDistance));
-            reach = Mathf.MoveTowards(reach, 0f, 2f * dt);
-            AimLight();
-
-            // Back in the corridors (the player went back down): the hunt is on again.
-            if (playerDistance < captureUntil - 2f)
-            {
-                SetState(DroneState.Pursuing);
             }
         }
 
         private void Exit(float dt)
         {
             routeDistance += exitSpeed * dt;
+            if (exitBeside != null)
+            {
+                routeDistance = Mathf.MoveTowards(routeDistance, Mathf.Max(exitBeside.routeDistance, routeDistance), exitSpeed * dt);
+                exitOffset = Vector3.MoveTowards(exitOffset, exitBesideOffset, 4f * dt);
+            }
+
             reach = Mathf.MoveTowards(reach, 0f, 2f * dt);
             SweepLight();
             if (routeDistance >= route.Length)
@@ -742,6 +744,14 @@ namespace TheSpaceBetween
                     model.gameObject.SetActive(false);
                 }
             }
+        }
+
+        // On the walls there is no floor to be cornered on: a drone that reaches the climbing player has them.
+        private bool TouchesClimber()
+        {
+            return playerDistance > climbFrom
+                   && ControlIsWithPlayer()
+                   && Vector3.Distance(transform.position, player.transform.position + Vector3.up) <= touchDistance;
         }
 
         private bool ControlIsWithPlayer()
@@ -842,7 +852,7 @@ namespace TheSpaceBetween
             }
 
             bobPhase += dt * 2.4f;
-            Vector3 at = route.PointAt(routeDistance) + Vector3.up * (heightOffset + Mathf.Sin(bobPhase) * bob - reach) + (patrol ? floatOffset : Vector3.zero);
+            Vector3 at = route.PointAt(routeDistance) + Vector3.up * (heightOffset + Mathf.Sin(bobPhase) * bob - reach) + exitOffset + (patrol ? floatOffset : Vector3.zero);
             transform.position = at;
             if (model != null && !patrol)
             {
