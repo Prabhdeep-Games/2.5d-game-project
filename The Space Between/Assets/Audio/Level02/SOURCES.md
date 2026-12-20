@@ -11,6 +11,6 @@ downloads and no third-party material went into them, so nothing here needs a cr
 | L02_Lava_Pour | Lava Pour (Section 05), switched on by the pour's 3.5 s cycle | The valve clunk, the lumpy gush, the sizzle and crackle as it lands in the pool. 2.75 s. |
 | L02_Platform_Motor | Transfer Platform (Section 03), quiet 3D loop | A low electric hum, a faint gear whine, the roll of the rail. Seamless 8 s loop. |
 | L02_Carriage_Rumble | Two carriages behind the glass (Sections 01 and 03), quiet 3D loops | A low roll and the knock of the rail joints. Seamless 10 s loop. |
-| L02_Door_Motor | Intake Door (Section 06) | The heavy door opening: latch, geared motor, stop. |
+| L02_Door_Motor | Not used since 18 Dec 2026 (taken off the end doors of Levels 2, 4 and 5 at the user's request: it hummed) | The heavy door opening: latch, geared motor, stop. |
 
 The security door that closes behind the protagonist at the start reuses `Audio/Music/Gate_Clang.mp3`, as L03's entrance door does.
