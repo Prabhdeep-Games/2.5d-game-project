@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.Serialization;
 
 namespace TheSpaceBetween
@@ -40,6 +41,9 @@ namespace TheSpaceBetween
     /// from standing in a quarter of a second, so a jump can be corrected but not reversed on the spot. With no key held
     /// the momentum fades gradually. A wall jump keeps ignoring the keys until it lands or reaches another surface.
     ///
+    /// Gravity: the player's own gravity can be turned over with GravityInverted. Standing, jumping, falling, sliding and wall
+    /// running then work the same way from the other side. It changes this player only, never the project's physics settings.
+    ///
     /// It reads its own input actions, so no Player Input component is needed on the player.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -59,6 +63,7 @@ namespace TheSpaceBetween
         private const float GroundProbeDistance = 0.3f;         // How far below the feet walkable ground is looked for.
         private const float MinSlideNormalY = 0.05f;            // A surface must face at least this much upward to be slid down.
         private const float CarriedMomentumDecay = 6f;          // How fast speed left over from a wall run or slide fades, per second; also momentum in the air with no key held.
+        private const float WallKeyGraceSeconds = 0.2f;         // On a wall, how long the movement keys may read nothing before it counts as letting go.
         private const float LetGoSpentSpeed = 0.1f;             // Below this speed away from the surface the push is over and the keys steer again.
         private const float WallJumpScanDistance = 20f;         // How far ahead the debug scan looks for an opposite wall.
         private const float CeilingProbeDistance = 0.2f;        // How far above the head a ceiling is looked for.
@@ -200,6 +205,7 @@ namespace TheSpaceBetween
 
         private CharacterController controller;
         private Swappable swappable;
+        private float gravitySign = 1f;          // 1: the player falls down, as everywhere. -1: the player falls up and stands on ceilings.
         private bool treatAsAirborneThisFrame;
         private bool wasFrozen;
         private float facingSign = 1f;
@@ -207,6 +213,8 @@ namespace TheSpaceBetween
         private Vector3 approachVelocity;
         private float carriedX;
         private float airVelocityX;              // Sideways speed in the air, kept between frames so air control steers momentum.
+        private float lastWallInput;             // The last movement key read, and when one was last held. Followed off the wall too, so it is known from the first frame on one.
+        private float wallKeyHeldAt = float.NegativeInfinity;
         private bool ranOnThisWall;              // The player has run on the current surface, so letting go of run or the keys lets go of it.
         private float letGoSign;                 // After letting go of a wall: the way away from it, until the push is spent. 0 otherwise.
         private float airbornePeakY;
@@ -265,6 +273,57 @@ namespace TheSpaceBetween
 
         /// <summary>Raised on the frame a slide ends, whichever way it ended.</summary>
         public event Action SlideEnded;
+
+        /// <summary>
+        /// The player's own gravity turned over: they fall up, stand on ceilings, and the body stands the other way round. It turns
+        /// in the picture plane, as if the view had rolled half a turn, so the player also faces the other way along X. Turning it
+        /// over stops all movement. Off everywhere except where a level sets it.
+        /// </summary>
+        public bool GravityInverted
+        {
+            get => gravitySign < 0f;
+            set
+            {
+                if (value == GravityInverted)
+                {
+                    return;
+                }
+
+                gravitySign = value ? -1f : 1f;
+                facingSign = -facingSign;
+                if (swappable != null)
+                {
+                    swappable.GravityInverted = value;
+                }
+
+                transform.rotation = Flip;
+                tiltNormal = Up;
+                wallNormal = Up;
+                ResetMotion();
+            }
+        }
+
+        /// <summary>Up for the player: away from the ground they stand on. World up, except while gravity is inverted.</summary>
+        public Vector3 Up => new Vector3(0f, gravitySign, 0f);
+
+        // How high the player is, measured along their own up.
+        private float Height => transform.position.y * gravitySign;
+
+        // Turned about X, so the body still faces the same way along X.
+        private Quaternion Flip => gravitySign > 0f ? Quaternion.identity : Quaternion.Euler(180f, 0f, 0f);
+
+        private CollisionFlags FeetSide => gravitySign > 0f ? CollisionFlags.Below : CollisionFlags.Above;
+
+        private CollisionFlags HeadSide => gravitySign > 0f ? CollisionFlags.Above : CollisionFlags.Below;
+
+        // The controller's grounded flag only ever looks down, so upside down the side the last move touched is read instead.
+        private bool FeetTouched => gravitySign > 0f ? controller.isGrounded : (controller.collisionFlags & FeetSide) != 0;
+
+        // A point given in the player's own space, such as the capsule's centre.
+        private Vector3 WorldPoint(Vector3 local)
+        {
+            return transform.position + new Vector3(local.x, local.y * gravitySign, local.z);
+        }
 
         /// <summary>The way the player last moved, as a world direction along X.</summary>
         public Vector3 Facing => new Vector3(facingSign, 0f, 0f);
@@ -368,7 +427,7 @@ namespace TheSpaceBetween
         /// True while the body is still turning to match a new surface direction: attaching to a wall, following a curve,
         /// or turning back upright after leaving a wall. False once the body lines up with its surface.
         /// </summary>
-        public bool IsTraversing => Vector3.Angle(tiltNormal, isWallRunning ? wallNormal : Vector3.up) > TraversalTurnAngle;
+        public bool IsTraversing => Vector3.Angle(tiltNormal, isWallRunning ? wallNormal : Up) > TraversalTurnAngle;
 
         /// <summary>
         /// A stretch of route that bends away from the straight line, such as a spiral stair. While set, walking, running,
@@ -495,6 +554,11 @@ namespace TheSpaceBetween
             }
 
             float input = controlLocked ? 0f : moveAction.ReadValue<float>();
+            float heldOnWall = HeldOnWall(input);
+            if (isWallRunning && !controlLocked)
+            {
+                input = heldOnWall;
+            }
 
             if (wasFrozen)
             {
@@ -553,14 +617,14 @@ namespace TheSpaceBetween
             // The controller's flag belongs to the last move made, so after a platform's carry it reads as airborne. While
             // carried, the player's own last step is what tells: it touched the platform, and they are not rising from a jump.
             bool wasGrounded = isGrounded;
-            bool onGround = CarriedByPlatformNow ? walkTouchedGround && verticalSpeed <= 0f : controller.isGrounded;
+            bool onGround = CarriedByPlatformNow ? walkTouchedGround && verticalSpeed <= 0f : FeetTouched;
             isGrounded = onGround && !treatAsAirborneThisFrame;
             treatAsAirborneThisFrame = false;
 
             // Read before the grounded speed below replaces it, so the event reports how hard the landing was.
             if (isGrounded && !wasGrounded)
             {
-                lastFallHeight = Mathf.Max(airbornePeakY - transform.position.y, 0f);
+                lastFallHeight = Mathf.Max(airbornePeakY - Height, 0f);
                 Landed?.Invoke(Mathf.Max(-verticalSpeed, 0f));
             }
 
@@ -668,14 +732,14 @@ namespace TheSpaceBetween
             // so a wall run started next frame uses this, not the blocked result.
             approachVelocity = controller.velocity;
 
-            Vector3 velocity = new Vector3(horizontal, verticalSpeed, 0f);
+            Vector3 velocity = new Vector3(horizontal, verticalSpeed * gravitySign, 0f);
             if (MovementPath != null)
             {
                 velocity = MovementPath.Steer(transform.position, velocity, Time.deltaTime);
             }
 
             CollisionFlags hits = controller.Move(velocity * Time.deltaTime);
-            walkTouchedGround = (hits & CollisionFlags.Below) != 0;
+            walkTouchedGround = (hits & FeetSide) != 0;
             slideBlocked = isSliding && (hits & CollisionFlags.Sides) != 0;
             if (!isSliding && (hits & CollisionFlags.Sides) != 0 && Mathf.Abs(horizontal) > FacingInputThreshold)
             {
@@ -702,14 +766,14 @@ namespace TheSpaceBetween
         // On the ground the fall starts where the player stands; in the air it starts at the highest point reached.
         private void TrackAirbornePeak()
         {
-            float height = transform.position.y;
+            float height = Height;
             airbornePeakY = isGrounded ? height : Mathf.Max(airbornePeakY, height);
         }
 
         // Starts measuring a fall from here, after anything that moved the player without a fall: a wall run, a swap, a reset.
         private void RestartFallMeasurement()
         {
-            airbornePeakY = transform.position.y;
+            airbornePeakY = Height;
         }
 
         //==================== SLIDE =====================
@@ -758,9 +822,9 @@ namespace TheSpaceBetween
         private bool SlideFitsAhead(float direction)
         {
             float height = Mathf.Max(slideHeight, controller.radius * 2f);
-            Vector3 feet = transform.position + standingCenter + Vector3.down * (standingHeight * 0.5f);
-            Vector3 top = feet + Vector3.up * (height - controller.radius);
-            Vector3 bottom = feet + Vector3.up * Mathf.Min(controller.radius + controller.skinWidth + SlideProbeLift, height - controller.radius);
+            Vector3 feet = WorldPoint(standingCenter) - Up * (standingHeight * 0.5f);
+            Vector3 top = feet + Up * (height - controller.radius);
+            Vector3 bottom = feet + Up * Mathf.Min(controller.radius + controller.skinWidth + SlideProbeLift, height - controller.radius);
             float distance = controller.radius + controller.skinWidth;
             int hits = Physics.CapsuleCastNonAlloc(bottom, top, controller.radius * HeadroomRadiusScale, Vector3.right * direction, headroomBuffer, distance, ~0, QueryTriggerInteraction.Ignore);
 
@@ -845,9 +909,9 @@ namespace TheSpaceBetween
         private bool HasHeadroom()
         {
             float extraHeight = standingHeight - controller.height;
-            Vector3 feet = transform.position + standingCenter + Vector3.down * (standingHeight * 0.5f);
-            Vector3 headSphere = feet + Vector3.up * (controller.height - controller.radius);
-            int hits = Physics.SphereCastNonAlloc(headSphere, controller.radius * HeadroomRadiusScale, Vector3.up, headroomBuffer, extraHeight + controller.skinWidth, ~0, QueryTriggerInteraction.Ignore);
+            Vector3 feet = WorldPoint(standingCenter) - Up * (standingHeight * 0.5f);
+            Vector3 headSphere = feet + Up * (controller.height - controller.radius);
+            int hits = Physics.SphereCastNonAlloc(headSphere, controller.radius * HeadroomRadiusScale, Up, headroomBuffer, extraHeight + controller.skinWidth, ~0, QueryTriggerInteraction.Ignore);
 
             for (int i = 0; i < hits; i++)
             {
@@ -884,15 +948,15 @@ namespace TheSpaceBetween
                 return false;
             }
 
-            float angle = Vector3.Angle(normal, Vector3.up);
+            float angle = Vector3.Angle(normal, Up);
             return angle > controller.slopeLimit && angle <= maxWallRunSurfaceAngle;
         }
 
         // The game plane is XY, so surface normals are kept in it.
-        private static Vector3 Flatten(Vector3 normal)
+        private Vector3 Flatten(Vector3 normal)
         {
             normal.z = 0f;
-            return normal.sqrMagnitude > 0.0001f ? normal.normalized : Vector3.up;
+            return normal.sqrMagnitude > 0.0001f ? normal.normalized : Up;
         }
 
         private bool TouchedRecently()
@@ -931,7 +995,7 @@ namespace TheSpaceBetween
                 return false;
             }
 
-            return contactNormal.y > MinSlideNormalY && !StandingOnWalkableGround();
+            return contactNormal.y * gravitySign > MinSlideNormalY && !StandingOnWalkableGround();
         }
 
         // True when the player's input points into the surface rather than away from it.
@@ -967,10 +1031,43 @@ namespace TheSpaceBetween
         }
 
         //==================== WALL RUN: ON THE SURFACE =====================
+        // On a wall either movement key keeps the run going, so changing hands must not drop the player: both keys held
+        // together read as nothing, and so does the moment between letting go of one and pressing the other. The last key
+        // counts until no key is held any more, and for a short grace after that.
+        private float HeldOnWall(float input)
+        {
+            if (Mathf.Abs(input) > FacingInputThreshold)
+            {
+                lastWallInput = input;
+                wallKeyHeldAt = Time.time;
+                return input;
+            }
+
+            if (AnyMoveKeyHeld())
+            {
+                wallKeyHeldAt = Time.time;
+            }
+
+            return Time.time - wallKeyHeldAt <= WallKeyGraceSeconds ? lastWallInput : input;
+        }
+
+        private bool AnyMoveKeyHeld()
+        {
+            foreach (InputControl control in moveAction.controls)
+            {
+                if (control is ButtonControl key && key.isPressed)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private void UpdateWallRun(float input)
         {
             // Look at the surface in front of the body again every frame, so a curve is followed.
-            Vector3 center = transform.position + controller.center;
+            Vector3 center = WorldPoint(controller.center);
             float probeLength = controller.height * 0.5f + SurfaceProbeDistance;
             bool onSurface = Physics.Raycast(center, -wallNormal, out RaycastHit probe, probeLength, ~0, QueryTriggerInteraction.Ignore)
                              && IsRunnable(probe.collider, probe.normal);
@@ -986,7 +1083,7 @@ namespace TheSpaceBetween
             if (!onSurface || slidOff)
             {
                 // Running off the top: still moving up the surface when it ran out.
-                bool ranOffTop = !onSurface && surfaceSpeed > 0f && AlongSurface().y > 0f;
+                bool ranOffTop = !onSurface && surfaceSpeed > 0f && AlongSurface().y * gravitySign > 0f;
                 EndWallRun(input);
                 if (ranOffTop)
                 {
@@ -1029,7 +1126,7 @@ namespace TheSpaceBetween
 
             // Running into a ceiling ends the run like a jump that hits its head, so the player drops
             // instead of being held against it.
-            if (surfaceSpeed > 0f && (flags & CollisionFlags.Above) != 0 && CeilingOverhead())
+            if (surfaceSpeed > 0f && (flags & HeadSide) != 0 && CeilingOverhead())
             {
                 surfaceSpeed = 0f;
                 EndWallRun(input);
@@ -1039,24 +1136,24 @@ namespace TheSpaceBetween
         // True when something facing down, and not itself a surface that can be run on, is right above the head.
         private bool CeilingOverhead()
         {
-            Vector3 center = transform.position + controller.center;
+            Vector3 center = WorldPoint(controller.center);
             float reach = controller.height * 0.5f + controller.skinWidth + CeilingProbeDistance;
-            return Physics.Raycast(center, Vector3.up, out RaycastHit hit, reach, ~0, QueryTriggerInteraction.Ignore)
-                   && hit.normal.y < -MinCeilingNormalY
+            return Physics.Raycast(center, Up, out RaycastHit hit, reach, ~0, QueryTriggerInteraction.Ignore)
+                   && hit.normal.y * gravitySign < -MinCeilingNormalY
                    && !IsRunnable(hit.collider, hit.normal);
         }
 
         // The controller's own grounded flag also fires on steep slopes, so the ground below is checked directly.
         private bool StandingOnWalkableGround()
         {
-            Vector3 center = transform.position + controller.center;
+            Vector3 center = WorldPoint(controller.center);
             float reach = controller.height * 0.5f + controller.skinWidth + GroundProbeDistance;
-            if (!Physics.Raycast(center, Vector3.down, out RaycastHit ground, reach, ~0, QueryTriggerInteraction.Ignore))
+            if (!Physics.Raycast(center, -Up, out RaycastHit ground, reach, ~0, QueryTriggerInteraction.Ignore))
             {
                 return false;
             }
 
-            return Vector3.Angle(ground.normal, Vector3.up) <= controller.slopeLimit;
+            return Vector3.Angle(ground.normal, Up) <= controller.slopeLimit;
         }
 
         // Half the length of the straight middle part of the capsule.
@@ -1072,16 +1169,16 @@ namespace TheSpaceBetween
         }
 
         // The direction straight up a surface with the given normal.
-        private static Vector3 UpAlong(Vector3 normal)
+        private Vector3 UpAlong(Vector3 normal)
         {
-            return Vector3.ProjectOnPlane(Vector3.up, normal).normalized;
+            return Vector3.ProjectOnPlane(Up, normal).normalized;
         }
 
         // Hands the speed along the surface back to normal movement as an ordinary velocity, so nothing is lost.
         private void EndWallRun(float input)
         {
             Vector3 velocity = AlongSurface() * surfaceSpeed;
-            verticalSpeed = velocity.y;
+            verticalSpeed = velocity.y * gravitySign;
             carriedX = velocity.x - input * (isRunning ? runSpeed : moveSpeed);
             airVelocityX = velocity.x;
 
@@ -1121,7 +1218,7 @@ namespace TheSpaceBetween
         // Launches away from the surface, keeping any upward speed. Another wall is only grabbed if the capsule touches it.
         private void WallJump(float input)
         {
-            float upwardSpeed = Mathf.Max(AlongSurface().y * surfaceSpeed, 0f);
+            float upwardSpeed = Mathf.Max(AlongSurface().y * gravitySign * surfaceSpeed, 0f);
             float awaySign = Mathf.Sign(wallNormal.x);
             EndWallRun(input);
 
@@ -1141,7 +1238,7 @@ namespace TheSpaceBetween
         // Debug only: looks straight ahead along the launch to show whether a wall lies there. It never attaches the player.
         private void ScanForOppositeWall(float awaySign)
         {
-            scanFrom = transform.position + controller.center;
+            scanFrom = WorldPoint(controller.center);
             Vector3 direction = new Vector3(awaySign, 0f, 0f);
             scanFoundWall = Physics.SphereCast(scanFrom, controller.radius * 0.9f, direction, out RaycastHit hit, WallJumpScanDistance, ~0, QueryTriggerInteraction.Ignore)
                             && IsRunnable(hit.collider, hit.normal);
@@ -1172,12 +1269,12 @@ namespace TheSpaceBetween
         private void ApplyBodyPose()
         {
             float blend = 1f - Mathf.Exp(-bodyTurnSpeed * Time.deltaTime);
-            Vector3 targetNormal = isWallRunning ? wallNormal : Vector3.up;
+            Vector3 targetNormal = isWallRunning ? wallNormal : Up;
             tiltNormal = Vector3.Slerp(tiltNormal, targetNormal, blend).normalized;
             attachWeight = Mathf.Lerp(attachWeight, isWallRunning ? 1f : 0f, blend);
             bodyDrop = Mathf.Lerp(bodyDrop, isSliding ? slideBodyDrop : 0f, blend);
 
-            Quaternion tilt = Quaternion.FromToRotation(Vector3.up, tiltNormal);
+            Quaternion tilt = Quaternion.FromToRotation(Up, tiltNormal) * Flip;
 
             if (body == null)
             {
@@ -1196,7 +1293,7 @@ namespace TheSpaceBetween
             float skin = controller.skinWidth * (1f - attachWeight);
 
             // Measured from the standing capsule: a slide lowers the body smoothly by Body Drop, never in one jump.
-            body.SetPositionAndRotation(transform.position + standingCenter + wallNormal * lift + Vector3.down * (bodyDrop + skin), tilt);
+            body.SetPositionAndRotation(WorldPoint(standingCenter) + wallNormal * lift - Up * (bodyDrop + skin), tilt);
         }
 
         // A smooth swap keeps momentum, but the player is now somewhere else. A wall run only continues if a runnable
@@ -1225,7 +1322,7 @@ namespace TheSpaceBetween
         // True when a surface that can be run on, facing the same way as the current one, is touching the body.
         private bool SurfaceTouchingAfterSwap()
         {
-            Vector3 center = transform.position + controller.center;
+            Vector3 center = WorldPoint(controller.center);
             float touching = HalfSegment() * Mathf.Abs(wallNormal.y) + controller.radius + controller.skinWidth;
             return Physics.Raycast(center, -wallNormal, out RaycastHit hit, touching + SwapReattachTolerance, ~0, QueryTriggerInteraction.Ignore)
                    && IsRunnable(hit.collider, hit.normal);

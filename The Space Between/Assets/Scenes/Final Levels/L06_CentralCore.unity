@@ -56018,6 +56018,11 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 8177233505495143582, guid: 4e7d6e5bed0f84e49bb35552debfd9e5, type: 3}
   m_PrefabInstance: {fileID: 1998980133}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1998980135 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4642796740647759024, guid: 4e7d6e5bed0f84e49bb35552debfd9e5, type: 3}
+  m_PrefabInstance: {fileID: 1998980133}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &2002414532
 GameObject:
   m_ObjectHideFlags: 0
@@ -58091,6 +58096,7 @@ MonoBehaviour:
   memoryState: {fileID: 1408676183}
   presentOnly:
   - {fileID: 1367350518}
+  - {fileID: 1998980135}
   memoryVolume: {fileID: 1894137783}
   roomLights:
   - {fileID: 416877219}

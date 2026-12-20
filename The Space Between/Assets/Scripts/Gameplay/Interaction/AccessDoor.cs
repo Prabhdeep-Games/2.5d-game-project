@@ -45,6 +45,9 @@ namespace TheSpaceBetween
         [Tooltip("Seconds the door needs to travel between closed and open.")]
         [SerializeField, Min(0.01f)] private float travelTime = 1f;
 
+        [Tooltip("Seconds a full close takes. 0 closes at the speed it opens.")]
+        [SerializeField, Min(0f)] private float closeTime;
+
         //==================== UNLOCK ANIMATION =====================
         [Header("Unlock Animation")]
         [Tooltip("Optional. Plays the state below before the door moves, and backwards after it has closed. Empty: the door only slides.")]
@@ -100,6 +103,7 @@ namespace TheSpaceBetween
         private Vector3 closedLocalPosition;
         private Vector3 openLocalPosition;
         private float speed;
+        private float closeSpeed;
         private Collider doorCollider;
         private int unlockStateHash;
         private float unlockSeconds;
@@ -216,6 +220,7 @@ namespace TheSpaceBetween
             closedLocalPosition = transform.localPosition;
             openLocalPosition = closedLocalPosition + openOffset;
             speed = openOffset.magnitude / travelTime;
+            closeSpeed = closeTime > 0f ? openOffset.magnitude / closeTime : speed;
             doorCollider = GetComponent<Collider>();
             PrepareUnlockAnimation();
 
@@ -322,7 +327,7 @@ namespace TheSpaceBetween
         private void Slide(bool opening)
         {
             Vector3 target = opening ? openLocalPosition : closedLocalPosition;
-            Vector3 next = Vector3.MoveTowards(transform.localPosition, target, speed * Time.deltaTime);
+            Vector3 next = Vector3.MoveTowards(transform.localPosition, target, (opening ? speed : closeSpeed) * Time.deltaTime);
 
             // A closing door waits rather than pushing into whoever stands in the doorway.
             if (!opening)
