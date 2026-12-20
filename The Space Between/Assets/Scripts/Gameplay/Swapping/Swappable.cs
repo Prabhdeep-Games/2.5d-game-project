@@ -17,7 +17,10 @@ namespace TheSpaceBetween
         [Header("Rules")]
         [Tooltip("Whether this object may be swapped right now. Turn it off from a puzzle to lock the object in place.")]
         [SerializeField] private bool canSwap = true;
-        
+
+        [Tooltip("This object stands on overhead surfaces: its standing point is the top of its bounds instead of the bottom. Only for places where gravity is inverted. The player's own gravity sets it for the player.")]
+        [SerializeField] private bool gravityInverted;
+
         //==================== DEBUG =====================
         [Header("Debug")]
         [Tooltip("Draw the measured swap bounds when this object is selected.")]
@@ -43,6 +46,13 @@ namespace TheSpaceBetween
         {
             get => canSwap;
             set => canSwap = value;
+        }
+
+        /// <summary>Whether this object stands on overhead surfaces, so it is placed by the top of its bounds.</summary>
+        public bool GravityInverted
+        {
+            get => gravityInverted;
+            set => gravityInverted = value;
         }
 
         public Vector3 Position => transform.position;
@@ -83,14 +93,14 @@ namespace TheSpaceBetween
         /// <summary>
         /// The point this object stands on: the middle of the bottom of its bounds. Swapping aligns
         /// these points, so a tall player and a short crate each end up standing on the other's floor
-        /// level instead of sinking into it.
+        /// level instead of sinking into it. With inverted gravity it is the middle of the top, which then rests on the ceiling.
         /// </summary>
         public Vector3 Anchor
         {
             get
             {
                 Bounds bounds = WorldBounds;
-                return new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+                return new Vector3(bounds.center.x, gravityInverted ? bounds.max.y : bounds.min.y, bounds.center.z);
             }
         }
 

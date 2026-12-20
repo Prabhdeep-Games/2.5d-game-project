@@ -48,6 +48,8 @@ namespace TheSpaceBetween
         private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
         private Swappable first;
         private Swappable second;
+        private Component alone;
+        private Vector3 aloneDirection;
         private float startTime;
         private float seconds;
 
@@ -58,10 +60,30 @@ namespace TheSpaceBetween
         {
             first = self;
             second = other;
+            alone = null;
             silhouettes.Clear();
             Collect(self);
             Collect(other);
+            StartClock(duration);
+        }
 
+        /// <summary>
+        /// The same effect for a single body that cannot be swapped with, such as a figure in a tank: it splits along the
+        /// given direction and closes up again where it is.
+        /// </summary>
+        public void Begin(Component body, Vector3 direction, float duration)
+        {
+            first = null;
+            second = null;
+            alone = body;
+            aloneDirection = direction.normalized;
+            silhouettes.Clear();
+            Collect(body);
+            StartClock(duration);
+        }
+
+        private void StartClock(float duration)
+        {
             seconds = Mathf.Max(duration, 0.0001f);
             startTime = Time.unscaledTime;
             IsPlaying = true;
@@ -81,7 +103,8 @@ namespace TheSpaceBetween
             }
 
             float progress = (Time.unscaledTime - startTime) / seconds;
-            if (progress >= 1f || first == null || second == null || look.Material == null)
+            bool bodiesGone = alone == null && (first == null || second == null);
+            if (progress >= 1f || bodiesGone || look.Material == null)
             {
                 IsPlaying = false;
                 return;
@@ -131,13 +154,18 @@ namespace TheSpaceBetween
         // Along the line between the two bodies, flat in the game plane.
         private Vector3 SeparationDirection()
         {
+            if (alone != null)
+            {
+                return aloneDirection;
+            }
+
             Vector3 line = second.Center - first.Center;
             line.z = 0f;
             return line.sqrMagnitude > 0.0001f ? line.normalized : Vector3.right;
         }
 
         // Only what can be seen: the swap needs the body's shape, not its lines or labels.
-        private void Collect(Swappable body)
+        private void Collect(Component body)
         {
             if (body == null)
             {

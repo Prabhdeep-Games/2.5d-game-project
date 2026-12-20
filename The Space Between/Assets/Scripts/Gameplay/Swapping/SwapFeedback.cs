@@ -338,7 +338,11 @@ namespace TheSpaceBetween
             rejectTime = Time.unscaledTime;
             Play(rejectClip);
 
-            if (showReason)
+            if (string.IsNullOrEmpty(lastMessage))
+            {
+                reason.Hide();
+            }
+            else if (showReason)
             {
                 Vector3 anchor = rejectedTarget != null ? rejectedTarget.Center : ability.AimEndPoint;
                 reason.Show(reasonInCapitals ? lastMessage.ToUpperInvariant() : lastMessage, anchor + reasonOffset, reasonSeconds);

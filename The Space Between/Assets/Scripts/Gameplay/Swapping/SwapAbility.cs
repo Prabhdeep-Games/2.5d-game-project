@@ -719,11 +719,12 @@ namespace TheSpaceBetween
             return target.Anchor - self.Anchor;
         }
 
-        /// <summary>Whether something solid is directly below the bottom of the given body.</summary>
+        /// <summary>Whether something solid is directly under the given body, on the side it stands on.</summary>
         private bool IsStandingOnSomething(Swappable body)
         {
-            Vector3 origin = body.Anchor + Vector3.up * GroundProbeLift;
-            return Physics.Raycast(origin, Vector3.down, GroundProbeLength, clearanceLayers, QueryTriggerInteraction.Ignore);
+            Vector3 up = body.GravityInverted ? Vector3.down : Vector3.up;
+            Vector3 origin = body.Anchor + up * GroundProbeLift;
+            return Physics.Raycast(origin, -up, GroundProbeLength, clearanceLayers, QueryTriggerInteraction.Ignore);
         }
 
         private bool Finish(SwapRejection result, Swappable target)
@@ -733,7 +734,7 @@ namespace TheSpaceBetween
             if (logAttempts)
             {
                 string detail = result == SwapRejection.None && target != null ? $" with '{target.name}'" : string.Empty;
-                Debug.Log($"[{nameof(SwapAbility)}] '{name}': {SwapRejectionText.Describe(result)}{detail}", this);
+                Debug.Log($"[{nameof(SwapAbility)}] '{name}': {result}. {SwapRejectionText.Describe(result)}{detail}", this);
             }
 
             if (result != SwapRejection.None)

@@ -125,6 +125,30 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest]
+        public IEnumerator ABlockedView_RefusesTheSwap_WithoutWritingAnything()
+        {
+            CreatePlayer();
+            Swappable crate = CreateCrate(new Vector3(4f, 0f, 0f));
+            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.position = new Vector3(2f, 0f, 0f);
+            wall.transform.localScale = new Vector3(0.3f, 4f, 4f);
+            Physics.SyncTransforms();
+            yield return null;
+
+            Vector3 crateAt = crate.transform.position;
+            bool swapped = ability.TrySwap();
+            SwapRejection result = ability.LastResult;
+            yield return null;
+            Object.DestroyImmediate(wall);
+
+            Assert.IsFalse(swapped, "The wall still blocks the swap.");
+            Assert.AreEqual(SwapRejection.LineOfSightBlocked, result);
+            Assert.AreEqual(crateAt, crate.transform.position);
+            Assert.IsTrue(string.IsNullOrEmpty(feedback.LastMessage));
+            Assert.IsFalse(feedback.IsShowingReason, "And no words say so.");
+        }
+
+        [UnityTest]
         public IEnumerator NothingAimedAt_ShowsNoMessage()
         {
             CreatePlayer();

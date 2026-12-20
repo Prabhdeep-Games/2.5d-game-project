@@ -15,7 +15,8 @@ namespace TheSpaceBetween
                 case SwapRejection.TargetLocked:
                     return "That object cannot be swapped right now.";
                 case SwapRejection.LineOfSightBlocked:
-                    return "Something solid is blocking the view of the target.";
+                    // No words: the swap is still refused, with its colour and sound, but nothing is written on screen.
+                    return string.Empty;
                 case SwapRejection.DestinationBlocked:
                     return "There is not enough room to fit at the new position.";
                 default:
