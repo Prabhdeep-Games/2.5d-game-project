@@ -26,6 +26,10 @@ namespace TheSpaceBetween
     /// With Hold Until Cleared on, being seen once is enough: the lockdown stays until ClearAlarm is called (wire
     /// the room reset to it) or the camera is switched off. Without it, waiting out of view would always open the
     /// door again.
+    ///
+    /// Every time the player is spotted, the breach text is shown once in the middle of the screen. Cameras that see the
+    /// player during the same alert add nothing; once every camera has let go, the next one to spot them shows it again.
+    /// Restarting the room the camera hangs in ends its alarm and starts its pan over.
     /// </summary>
     public class SecurityCamera : Mechanism
     {
@@ -87,8 +91,8 @@ namespace TheSpaceBetween
         [Tooltip("Seconds a watched object has to stay in view before the alarm goes off. Meanwhile the cone turns from the watching colour towards the alarm colour; out of view it cools down again. 0 raises the alarm at the first glimpse.")]
         [SerializeField, Min(0f)] private float detectionSeconds;
 
-        [Tooltip("Seconds a full build-up takes to cool down once nothing is in view.")]
-        [SerializeField, Min(0.05f)] private float coolDownSeconds = 1.5f;
+        [Tooltip("Seconds a full build-up takes to cool down once nothing is in view. 0 forgets it at once, so every look starts from nothing.")]
+        [SerializeField, Min(0f)] private float coolDownSeconds = 1.5f;
 
         //==================== FEEDBACK =====================
         [Header("Feedback")]
@@ -110,8 +114,14 @@ namespace TheSpaceBetween
         [Tooltip("World Z of the cone. Slightly behind the player (z 0), so the player is drawn in front of it.")]
         [SerializeField] private float coneDepth = 0.6f;
 
+        [Tooltip("Shown in the middle of the screen each time the player is spotted. Empty when a sequence shows its own.")]
+        [SerializeField] private string breachText = "SECURITY BREACH.";
+
+        [Tooltip("Seconds the breach text stays.")]
+        [SerializeField, Min(0.1f)] private float breachSeconds = 2f;
+
         [Tooltip("Text shown below the camera while the alarm holds the lockdown. Empty shows nothing.")]
-        [SerializeField] private string alarmMessage = "Spotted";
+        [SerializeField] private string alarmMessage = string.Empty;
 
         [Tooltip("Where the alarm text appears, relative to the camera.")]
         [SerializeField] private Vector3 alarmTextOffset = new Vector3(0f, -1f, 0f);
@@ -158,6 +168,7 @@ namespace TheSpaceBetween
         private TextMesh alarmText;
         private float lastSeenTime = float.NegativeInfinity;
         private float detection;
+        private RoomReset room;
 
         //==================== OUTPUTS =====================
         public bool IsSeeing => isSeeing;
@@ -289,6 +300,18 @@ namespace TheSpaceBetween
             }
 
             UpdateColors();
+            room = RoomReset.FindOwner(transform.position);
+            if (room != null)
+            {
+                room.WasReset += OnRoomReset;
+            }
+        }
+
+        // The restart: nothing seen, nothing locked, and the pan back at its start, so every attempt meets the same camera.
+        private void OnRoomReset()
+        {
+            sweepClock = 0f;
+            ClearAlarm();
         }
 
         private static readonly List<SecurityCamera> Present = new List<SecurityCamera>();
@@ -333,6 +356,11 @@ namespace TheSpaceBetween
 
         private void OnDestroy()
         {
+            if (room != null)
+            {
+                room.WasReset -= OnRoomReset;
+            }
+
             if (coneMesh != null)
             {
                 Destroy(coneMesh);
@@ -362,7 +390,7 @@ namespace TheSpaceBetween
                 }
                 else
                 {
-                    detection = detectionSeconds > 0f ? Mathf.Max(0f, detection - Time.deltaTime / coolDownSeconds) : 0f;
+                    detection = detectionSeconds > 0f && coolDownSeconds > 0f ? Mathf.Max(0f, detection - Time.deltaTime / coolDownSeconds) : 0f;
                 }
 
                 if (isSeeing && detection >= 1f)
@@ -484,7 +512,27 @@ namespace TheSpaceBetween
             }
 
             Log("spotted a watched object");
+            ShowBreach();
             spottedEvent?.Invoke();
+        }
+
+        // Once per alert: a second camera that sees the player while another still holds its alarm stays quiet.
+        private void ShowBreach()
+        {
+            if (string.IsNullOrEmpty(breachText) || FacilityUI.Current == null)
+            {
+                return;
+            }
+
+            foreach (SecurityCamera other in Present)
+            {
+                if (other != this && other.isAlarmed)
+                {
+                    return;
+                }
+            }
+
+            FacilityUI.Current.ShowNotice(breachText, breachSeconds);
         }
 
         private void EndAlarm()
