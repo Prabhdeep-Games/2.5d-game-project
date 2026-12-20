@@ -28,7 +28,7 @@ Material:
     - _FadeEnd: 0.5415889
     - _FadeStart: 0.48528478
     - _Speed: 1.8
-    - _Strength: 0.0025
+    - _Strength: 0.0035
     m_Colors:
     - _Scale: {r: 2.2, g: 1.4, b: 0, a: 0}
   m_BuildTextureStacks: []

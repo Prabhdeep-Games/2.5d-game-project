@@ -2686,7 +2686,7 @@
     "m_Title": "1  Where and when: world position, time, seed",
     "m_Position": {
         "x": -4205.60009765625,
-        "y": -620.800048828125
+        "y": -620.7999267578125
     }
 }
 
@@ -3034,10 +3034,10 @@
         "m_Expanded": true,
         "m_Position": {
             "serializedVersion": "2",
-            "x": -3240.0,
-            "y": -420.0,
-            "width": 0.0,
-            "height": 0.0
+            "x": -3240.000244140625,
+            "y": -420.8000183105469,
+            "width": 127.199951171875,
+            "height": 100.79998779296875
         }
     },
     "m_Slots": [
@@ -3544,8 +3544,8 @@
     "m_ObjectId": "1bf6a20fbcdf4436afcd5cc4986569b2",
     "m_Title": "8  Light out: colour x coverage x brightness",
     "m_Position": {
-        "x": 4294.39990234375,
-        "y": -520.800048828125
+        "x": 4294.3994140625,
+        "y": -520.7999877929688
     }
 }
 
@@ -4999,7 +4999,7 @@
     "m_Title": "3  The flames: noise rising through the world",
     "m_Position": {
         "x": -1205.5999755859375,
-        "y": -580.800048828125
+        "y": -580.7999267578125
     }
 }
 
@@ -5382,7 +5382,7 @@
     "m_Title": "4  Swell: how tall the fire stands along the burner",
     "m_Position": {
         "x": -1205.5999755859375,
-        "y": 19.199951171875
+        "y": 19.200016021728517
     }
 }
 
@@ -6086,8 +6086,8 @@
     "m_ObjectId": "50499ee6567d484f9142c4ea664dea58",
     "m_Title": "5  Flame shape: how hot each point is",
     "m_Position": {
-        "x": 432.0,
-        "y": -622.4000244140625
+        "x": 432.0000305175781,
+        "y": -622.39990234375
     }
 }
 
@@ -7346,8 +7346,8 @@
     "m_ObjectId": "62a64aa265374ccd8e8b716d7baf56fc",
     "m_Title": "6  Colour: blackbody ramp, hot to cool",
     "m_Position": {
-        "x": 3012.7998046875,
-        "y": -749.6000366210938
+        "x": 3012.800048828125,
+        "y": -749.5999145507813
     }
 }
 
@@ -9498,7 +9498,7 @@
     "m_Title": "7  Coverage, and a soft edge where flames meet a surface",
     "m_Position": {
         "x": 3034.39990234375,
-        "y": 191.19989013671876
+        "y": 191.1999969482422
     }
 }
 
@@ -11244,10 +11244,10 @@
         "m_Expanded": true,
         "m_Position": {
             "serializedVersion": "2",
-            "x": -260.0,
-            "y": -440.0,
-            "width": 0.0,
-            "height": 0.0
+            "x": -271.2000427246094,
+            "y": -446.4000244140625,
+            "width": 208.0000457763672,
+            "height": 334.40008544921877
         }
     },
     "m_Slots": [
@@ -13655,7 +13655,7 @@
     "m_Title": "2  Turbulence: a slower noise that bends the flames",
     "m_Position": {
         "x": -2818.39990234375,
-        "y": -600.800048828125
+        "y": -600.7999267578125
     }
 }
 
