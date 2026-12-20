@@ -2387,7 +2387,7 @@ Transform:
   m_GameObject: {fileID: 106141695}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3.6340964, y: 2.8522425, z: -24}
+  m_LocalPosition: {x: 3.6338043, y: 2.8522425, z: -24}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -6659,6 +6659,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 8300000, guid: 834bace53ca624e4785f603230b01e05, type: 3}
     - target: {fileID: 5312442868529259610, guid: 6f5439247e5947040809a0a9635ce952, type: 3}
+      propertyPath: showReason
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5312442868529259610, guid: 6f5439247e5947040809a0a9635ce952, type: 3}
       propertyPath: audioSource
       value: 
       objectReference: {fileID: 500788975}
@@ -10863,7 +10867,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &538194508
 Transform:
   m_ObjectHideFlags: 0
@@ -28448,7 +28452,7 @@ Transform:
   m_GameObject: {fileID: 1365317841}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3.6340964, y: 2.8522425, z: -24}
+  m_LocalPosition: {x: 3.6338043, y: 2.8522425, z: -24}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

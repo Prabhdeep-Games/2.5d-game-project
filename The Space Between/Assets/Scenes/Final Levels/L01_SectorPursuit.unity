@@ -8945,7 +8945,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &425054183
 Transform:
   m_ObjectHideFlags: 0
@@ -10355,8 +10355,16 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 1002677399}
     - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: exitLead
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
       propertyPath: trailGap
       value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: climbFrom
+      value: 173.72266
       objectReference: {fileID: 0}
     - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
       propertyPath: exitSpeed
@@ -29166,13 +29174,25 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 1002677399}
     - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: exitLead
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
       propertyPath: trailGap
       value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: climbFrom
+      value: 173.72266
       objectReference: {fileID: 0}
     - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
       propertyPath: exitSpeed
       value: 11
       objectReference: {fileID: 0}
+    - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
+      propertyPath: exitBeside
+      value: 
+      objectReference: {fileID: 549353076}
     - target: {fileID: 8097043623622547025, guid: 2e4c3396ee6216d44ab6d9102540e8a3, type: 3}
       propertyPath: slotBehind
       value: 2.5
@@ -30760,9 +30780,9 @@ MonoBehaviour:
   runCamera: {fileID: 2043758729}
   stillCamera: {fileID: 1677376414}
   followSeconds: 0.9
-  emptySeconds: 3
+  emptySeconds: 1.3
   emptyWhenOutOfView: 1
-  soundAt: 1.2
+  soundAt: 0.4
   blackSeconds: 0.6
   slowSeconds: 1.2
   slowScale: 0.35
@@ -32967,6 +32987,7 @@ MonoBehaviour:
   wallSign: 1
   firstContactMoment: {fileID: 1423070683}
   firstJumpMoment: {fileID: 1125040440}
+  offTheTopMoment: {fileID: 546933456}
   recoveryScale: 0.3
   runUpSpeed: 7.6
   contactPushIn: -3
