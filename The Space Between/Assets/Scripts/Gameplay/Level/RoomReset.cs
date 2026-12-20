@@ -88,6 +88,27 @@ namespace TheSpaceBetween
             return null;
         }
 
+        /// <summary>
+        /// The room a thing was built in, whether the room is switched on right now or not, or null. For parts that have to
+        /// put themselves back on a restart: they look their room up once and listen to Was Reset.
+        /// </summary>
+        public static RoomReset FindOwner(Vector3 point)
+        {
+            foreach (RoomReset room in FindObjectsByType<RoomReset>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                // Worked out by hand: a collider in a switched off room has no bounds.
+                BoxCollider box = room.GetComponent<BoxCollider>();
+                Vector3 offset = box.transform.InverseTransformPoint(point) - box.center;
+                Vector3 half = box.size * 0.5f;
+                if (Mathf.Abs(offset.x) <= half.x && Mathf.Abs(offset.y) <= half.y && Mathf.Abs(offset.z) <= half.z)
+                {
+                    return room;
+                }
+            }
+
+            return null;
+        }
+
         //==================== LIFECYCLE =====================
         private void Reset()
         {
