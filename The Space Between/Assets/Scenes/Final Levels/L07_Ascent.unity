@@ -53553,7 +53553,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.LevelMusic
   intro: {fileID: 1484969998}
-  fadeInSeconds: 8
+  after: {fileID: 1740655631}
+  fadeInSeconds: 4
   fadeOutSeconds: 7
   duckTo: 0.45
   duckSeconds: 0.4
@@ -67980,7 +67981,8 @@ GameObject:
   - component: {fileID: 623720890}
   - component: {fileID: 623720889}
   m_Layer: 2
-  m_Name: Music Stop (the Section 3 Upper Platform)
+  m_Name: 'Music Change (the Section 3 Upper Platform: the chase music fades, then
+    the chamber music)'
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -68032,6 +68034,18 @@ MonoBehaviour:
         - m_Target: {fileID: 1740655631}
           m_TargetAssemblyTypeName: TheSpaceBetween.LevelMusic, TheSpaceBetween.Runtime
           m_MethodName: Stop
+          m_Mode: 1
+          m_Arguments:
+            m_ObjectArgument: {fileID: 0}
+            m_ObjectArgumentAssemblyTypeName: 
+            m_IntArgument: 0
+            m_FloatArgument: 0
+            m_StringArgument: 
+            m_BoolArgument: 0
+          m_CallState: 2
+        - m_Target: {fileID: 483042091}
+          m_TargetAssemblyTypeName: TheSpaceBetween.LevelMusic, TheSpaceBetween.Runtime
+          m_MethodName: Play
           m_Mode: 1
           m_Arguments:
             m_ObjectArgument: {fileID: 0}
@@ -81186,7 +81200,7 @@ Transform:
   m_GameObject: {fileID: 697704613}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -89.99753, y: -5.106077, z: -24}
+  m_LocalPosition: {x: -89.99518, y: -5.106077, z: -24}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -83986,7 +84000,7 @@ Transform:
   m_GameObject: {fileID: 730934009}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -89.99753, y: -5.106077, z: -24}
+  m_LocalPosition: {x: -89.99518, y: -5.106077, z: -24}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -114934,7 +114948,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1064316610
 Transform:
   m_ObjectHideFlags: 0
@@ -114944,7 +114958,7 @@ Transform:
   m_GameObject: {fileID: 1064316609}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -89.99753, y: 2.4939227, z: -24}
+  m_LocalPosition: {x: -89.99518, y: 0.4939, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -191923,8 +191937,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.LevelMusic
   intro: {fileID: 0}
+  after: {fileID: 0}
   fadeInSeconds: 3
-  fadeOutSeconds: 4
+  fadeOutSeconds: 2.5
   duckTo: 0.45
   duckSeconds: 0.4
   state: Waiting
