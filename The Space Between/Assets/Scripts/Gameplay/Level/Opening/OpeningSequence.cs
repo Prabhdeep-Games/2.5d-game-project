@@ -129,8 +129,14 @@ namespace TheSpaceBetween
         [Tooltip("Real seconds after the light starts to come up that the close camera takes over the crawl from the low chamber camera.")]
         [SerializeField, Min(0f)] private float crawlCameraDelay = 1.5f;
 
-        [Tooltip("Real seconds the end of getting up blends into standing.")]
-        [SerializeField, Min(0.05f)] private float getUpBlendSeconds = 0.3f;
+        [Tooltip("Real seconds the crawl takes to come to a stop at the Stand Point: the body and its clip slow down together.")]
+        [SerializeField, Min(0.05f)] private float crawlStopSeconds = 0.8f;
+
+        [Tooltip("Real seconds from resting on all fours up into the crouch the getting-up clip starts in.")]
+        [SerializeField, Min(0.05f)] private float riseBlendSeconds = 1.1f;
+
+        [Tooltip("Real seconds the end of getting up settles into standing.")]
+        [SerializeField, Min(0.05f)] private float settleBlendSeconds = 0.5f;
 
         [Tooltip("Real seconds the protagonist pauses on the corridor floor before getting up.")]
         [SerializeField, Min(0f)] private float pauseSeconds = 1.2f;
@@ -162,6 +168,13 @@ namespace TheSpaceBetween
         private float protagonistTarget;
         private bool moveCarriage;
         private bool skipped;
+        private readonly List<(Transform bone, Quaternion rotation, Vector2 window)> heldPose = new List<(Transform, Quaternion, Vector2)>();
+        private readonly List<Transform> floorJoints = new List<Transform>();
+        private Transform heldHips;
+        private float heldLowest;
+        private Vector3 heldHipsPosition;
+        private float heldFrom;
+        private float heldSeconds;
         private readonly List<(Renderer renderer, bool enabled)> hiddenRenderers = new List<(Renderer, bool)>();
 
         public string Stage => stage;
@@ -391,18 +404,24 @@ namespace TheSpaceBetween
 
                 // Getting up plays to its end before it settles into standing. (It used to be cut after the crawl clip's
                 // length, two thirds of the way up, and the rest was a blend that slid the body sideways with no step.)
+                // The clip starts in a crouch, so the way there from all fours is an eased blend, with the clip gathering
+                // speed under it: a short crossfade threw the body up in a few frames.
                 stage = "Getting Up";
-                animator.CrossFadeInFixedTime(getUpState, 0.2f);
+                BlendFromHeldPose(animator, riseBlendSeconds, true);
+                animator.Play(getUpState, 0, 0f);
+                animator.Update(0f);
                 int getUp = Animator.StringToHash(getUpState);
-                float until = Time.unscaledTime + 1f;
-                while (Time.unscaledTime < until
-                       && (animator.GetCurrentAnimatorStateInfo(0).shortNameHash != getUp || animator.IsInTransition(0)))
+                float riseFrom = Time.unscaledTime;
+                float until;
+                while (Time.unscaledTime - riseFrom < riseBlendSeconds)
                 {
+                    animator.speed = Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - riseFrom) / riseBlendSeconds);
                     yield return null;
                 }
 
+                animator.speed = 1f;
                 AnimatorStateInfo rising = animator.GetCurrentAnimatorStateInfo(0);
-                float settleAt = 1f - getUpBlendSeconds / Mathf.Max(rising.length, 0.1f);
+                float settleAt = 1f - 0.3f / Mathf.Max(rising.length, 0.1f);
                 until = Time.unscaledTime + rising.length + 1f;
                 while (Time.unscaledTime < until
                        && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == getUp
@@ -413,7 +432,9 @@ namespace TheSpaceBetween
 
                 animator.SetFloat("Speed", 0f);
                 animator.SetBool("IsGrounded", true);
-                animator.CrossFadeInFixedTime("Locomotion", getUpBlendSeconds);
+                BlendFromHeldPose(animator, settleBlendSeconds);
+                animator.Play("Locomotion", 0, 0f);
+                animator.Update(0f);
             }
             else
             {
@@ -654,15 +675,37 @@ namespace TheSpaceBetween
             float crawlFrom = Time.unscaledTime;
             bool close = false;
             CharacterController body = player.GetComponent<CharacterController>();
+            Animator animator = player.GetComponentInChildren<Animator>();
+            float stopFrom = -1f;
             while (player.transform.position.x < standPoint.position.x)
             {
+                // Close to the end the body and the clip slow down together, so the hands and knees never slide or freeze
+                // in the middle of a reach. Easing out over a time covers half the distance of going on at full speed.
+                float pace = 1f;
+                if (stopFrom < 0f && standPoint.position.x - player.transform.position.x <= crawlSpeed * crawlStopSeconds * 0.5f)
+                {
+                    stopFrom = Time.unscaledTime;
+                }
+
+                if (stopFrom >= 0f)
+                {
+                    float stopping = (Time.unscaledTime - stopFrom) / crawlStopSeconds;
+                    if (stopping >= 1f)
+                    {
+                        break;
+                    }
+
+                    pace = 1f - Mathf.SmoothStep(0f, 1f, stopping);
+                    animator.speed = pace;
+                }
+
                 if (!close && Time.unscaledTime - crawlFrom >= darkAfterCrashSeconds + crawlCameraDelay)
                 {
                     close = true;
                     Show(crawlCamera);
                 }
 
-                float step = crawlSpeed * Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                float step = crawlSpeed * pace * Mathf.Min(Time.unscaledDeltaTime, 0.05f);
                 if (body != null && body.enabled)
                 {
                     body.Move(new Vector3(step, -2f * Time.unscaledDeltaTime, 0f));
@@ -681,6 +724,114 @@ namespace TheSpaceBetween
             }
 
             done();
+        }
+
+        // Notes the pose the body has now and lets the Animator's own pose take over from it, starting and ending gently.
+        // An Animator crossfade has a constant pace, so it starts and stops with a jerk when the two poses are far apart.
+        // Up From All Fours moves the legs in the order a body does it (see RiseWindow) instead of all at once.
+        private void BlendFromHeldPose(Animator animator, float seconds, bool upFromAllFours = false)
+        {
+            heldPose.Clear();
+            for (HumanBodyBones bone = 0; bone < HumanBodyBones.LastBone; bone++)
+            {
+                Transform t = animator.GetBoneTransform(bone);
+                if (t != null)
+                {
+                    heldPose.Add((t, t.localRotation, upFromAllFours ? RiseWindow(bone) : new Vector2(0f, 1f)));
+                }
+            }
+
+            heldHips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            heldHipsPosition = heldHips.localPosition;
+            floorJoints.Clear();
+            foreach (HumanBodyBones bone in FloorBones)
+            {
+                Transform t = animator.GetBoneTransform(bone);
+                if (t != null)
+                {
+                    floorJoints.Add(t);
+                }
+            }
+
+            heldLowest = LowestJoint();
+            heldFrom = Time.unscaledTime;
+            heldSeconds = seconds;
+        }
+
+        // When each part moves between all fours and the crouch, as shares of the blend: the knees fold first, the left leg
+        // steps under the body, the right follows, and the feet turn flat last. Moved all together, the legs swung through
+        // straight and lifted the whole body in a small hop.
+        private static Vector2 RiseWindow(HumanBodyBones bone)
+        {
+            switch (bone)
+            {
+                case HumanBodyBones.LeftLowerLeg: return new Vector2(0f, 0.64f);
+                case HumanBodyBones.RightLowerLeg: return new Vector2(0f, 0.55f);
+                case HumanBodyBones.LeftUpperLeg: return new Vector2(0f, 0.6f);
+                case HumanBodyBones.RightUpperLeg: return new Vector2(0.17f, 0.77f);
+                case HumanBodyBones.LeftFoot:
+                case HumanBodyBones.RightFoot:
+                case HumanBodyBones.LeftToes:
+                case HumanBodyBones.RightToes: return new Vector2(0.4f, 1f);
+                case HumanBodyBones.Hips: return new Vector2(0f, 1f);
+                default: return new Vector2(0.09f, 1f);
+            }
+        }
+
+        private static float Ease(float t)
+        {
+            t = Mathf.Clamp01(t);
+            return t * t * t * (t * (t * 6f - 15f) + 10f);
+        }
+
+        // The parts that can touch the floor between lying and standing.
+        private static readonly HumanBodyBones[] FloorBones =
+        {
+            HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot,
+            HumanBodyBones.LeftToes, HumanBodyBones.RightToes, HumanBodyBones.LeftHand, HumanBodyBones.RightHand
+        };
+
+        private float LowestJoint()
+        {
+            float lowest = float.PositiveInfinity;
+            foreach (Transform joint in floorJoints)
+            {
+                lowest = Mathf.Min(lowest, joint.position.y);
+            }
+
+            return lowest;
+        }
+
+        // After the Animator has posed the body for this frame.
+        private void LateUpdate()
+        {
+            if (heldPose.Count == 0)
+            {
+                return;
+            }
+
+            float t = Mathf.Clamp01((Time.unscaledTime - heldFrom) / heldSeconds);
+            if (t >= 1f)
+            {
+                heldPose.Clear();
+                return;
+            }
+
+            float amount = Ease(t);
+            float floor = Mathf.Lerp(heldLowest, LowestJoint(), amount);
+            foreach ((Transform bone, Quaternion rotation, Vector2 window) in heldPose)
+            {
+                bone.localRotation = Quaternion.Slerp(rotation, bone.localRotation, Ease(Mathf.InverseLerp(window.x, window.y, t)));
+            }
+
+            heldHips.localPosition = Vector3.Lerp(heldHipsPosition, heldHips.localPosition, amount);
+
+            // Halfway between two poses a foot can swing below the floor both of them rest on: the body rises over it.
+            float under = floor - LowestJoint();
+            if (under > 0f)
+            {
+                heldHips.position += Vector3.up * under;
+            }
         }
 
         private static IEnumerator FadeOut(AudioSource source, float fadeSeconds, float afterSeconds = 0f)

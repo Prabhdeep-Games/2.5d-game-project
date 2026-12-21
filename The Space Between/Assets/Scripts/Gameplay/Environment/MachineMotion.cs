@@ -55,6 +55,12 @@ namespace TheSpaceBetween
 
         public Kind Motion => kind;
 
+        /// <summary>The local axis it moves about, as set in the Inspector.</summary>
+        public Vector3 Axis => axis;
+
+        /// <summary>Degrees per second (Spin) or cycles per second (Sway, Bob) at full drive.</summary>
+        public float Speed => speed;
+
         /// <summary>Degrees turned (Spin) or the current cycle position (Sway, Bob), for tests.</summary>
         public float Progress => kind == Kind.Spin ? angle : cycle;
 

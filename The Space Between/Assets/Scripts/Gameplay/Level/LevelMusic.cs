@@ -14,6 +14,10 @@ namespace TheSpaceBetween
     ///
     /// After names the music this one takes over from: Play fades that one out first and starts when it has gone quiet,
     /// so two tracks are never heard together.
+    ///
+    /// Optional build: with Build From and Build To set, the music is quiet (and muffled, with a Low Pass Filter) while the
+    /// player is at Build From and rises to full as they near Build To, so it peaks just before what waits there. Cut
+    /// stops it dead, for a moment that should land in silence.
     /// </summary>
     [RequireComponent(typeof(AudioSource), typeof(AudioChannel))]
     public sealed class LevelMusic : MonoBehaviour
@@ -37,8 +41,26 @@ namespace TheSpaceBetween
         [Tooltip("Real seconds the dip takes to go down or come back up.")]
         [SerializeField, Min(0.01f)] private float duckSeconds = 0.4f;
 
+        [Header("Build (optional)")]
+        [Tooltip("Where the build starts: the music is at Quiet Share here and before. Empty: no build, always full.")]
+        [SerializeField] private Transform buildFrom;
+
+        [Tooltip("Where the build peaks: full volume (and no muffling) here and beyond.")]
+        [SerializeField] private Transform buildTo;
+
+        [Tooltip("Share of the volume at Build From.")]
+        [SerializeField, Range(0f, 1f)] private float quietShare = 0.2f;
+
+        [Tooltip("Optional: a Low Pass Filter on this object, opened up by the build (muffled at Build From, clear at Build To).")]
+        [SerializeField] private AudioLowPassFilter muffle;
+
+        [Tooltip("The filter's cutoff at Build From, in Hz. It opens to 22000 at Build To.")]
+        [SerializeField, Min(100f)] private float muffledCutoff = 900f;
+
         [Header("Debug")]
         [ReadOnly, SerializeField] private string state = "Waiting";
+
+        [ReadOnly, SerializeField, Range(0f, 1f)] private float built = 1f;
 
         private AudioChannel loop;
         private float loopVolume;
@@ -47,6 +69,7 @@ namespace TheSpaceBetween
         private float duck = 1f;
         private bool playing;
         private Coroutine fade;
+        private Transform follow;
 
         public string State => state;
 
@@ -55,6 +78,14 @@ namespace TheSpaceBetween
         /// <summary>Whether any of it can be heard, including while it fades out.</summary>
         public bool IsAudible => level > 0f;
 
+        /// <summary>How far the build has come, 0 at Build From to 1 at Build To (1 without a build).</summary>
+        public float Built => built;
+
+        /// <summary>The loop's volume now, after the fades, the build and any dip for an announcement.</summary>
+        public float Volume => Loop.BaseVolume;
+
+        private bool Builds => buildFrom != null && buildTo != null;
+
         private AudioChannel Loop => loop != null ? loop : loop = GetComponent<AudioChannel>();
 
         private void Awake()
@@ -62,6 +93,15 @@ namespace TheSpaceBetween
             loopVolume = Loop.BaseVolume;
             Loop.Source.playOnAwake = false;
             Loop.Source.loop = true;
+            if (Builds)
+            {
+                built = 0f;
+                if (muffle != null)
+                {
+                    muffle.cutoffFrequency = muffledCutoff;
+                }
+            }
+
             if (intro != null)
             {
                 introVolume = intro.BaseVolume;
@@ -74,16 +114,76 @@ namespace TheSpaceBetween
 
         private void Update()
         {
+            bool changed = UpdateBuild();
             float target = IntercomAnnouncement.AnyPlaying ? duckTo : 1f;
-            if (Mathf.Approximately(duck, target))
+            if (!Mathf.Approximately(duck, target))
             {
-                return;
+                float rate = Mathf.Max(0.01f, 1f - duckTo) / duckSeconds;
+                duck = Mathf.MoveTowards(duck, target, rate * Time.unscaledDeltaTime);
+                changed = true;
             }
 
-            float rate = Mathf.Max(0.01f, 1f - duckTo) / duckSeconds;
-            duck = Mathf.MoveTowards(duck, target, rate * Time.unscaledDeltaTime);
-            Apply(level);
+            if (changed)
+            {
+                Apply(level);
+            }
         }
+
+        // The build follows the player along the way from Build From to Build To, so a restart back at the start is
+        // quiet again.
+        private bool UpdateBuild()
+        {
+            if (!Builds)
+            {
+                return false;
+            }
+
+            if (follow == null)
+            {
+                PlaceholderPlayerController player = FindAnyObjectByType<PlaceholderPlayerController>();
+                if (player == null)
+                {
+                    return false;
+                }
+
+                follow = player.transform;
+            }
+
+            float next = Mathf.InverseLerp(buildFrom.position.x, buildTo.position.x, follow.position.x);
+            if (Mathf.Approximately(next, built))
+            {
+                return false;
+            }
+
+            built = next;
+            if (muffle != null)
+            {
+                muffle.cutoffFrequency = Mathf.Lerp(muffledCutoff, 22000f, built * built);
+            }
+
+            return true;
+        }
+
+        /// <summary>Stops the music dead, with no fade: for a moment that should land in silence.</summary>
+        public void Cut()
+        {
+            if (fade != null)
+            {
+                StopCoroutine(fade);
+                fade = null;
+            }
+
+            playing = false;
+            Apply(0f);
+            Loop.Source.Stop();
+            if (intro != null)
+            {
+                intro.Source.Stop();
+            }
+
+            state = "Cut";
+        }
+
 
         /// <summary>Starts the music (the intro first, if there is one) and fades it in. Ignored while it is playing.</summary>
         public void Play()
@@ -186,10 +286,11 @@ namespace TheSpaceBetween
         private void Apply(float value)
         {
             level = value;
-            Loop.BaseVolume = loopVolume * value * duck;
+            float build = Builds ? Mathf.Lerp(quietShare, 1f, built * built) : 1f;
+            Loop.BaseVolume = loopVolume * value * duck * build;
             if (intro != null)
             {
-                intro.BaseVolume = introVolume * value * duck;
+                intro.BaseVolume = introVolume * value * duck * build;
             }
         }
     }

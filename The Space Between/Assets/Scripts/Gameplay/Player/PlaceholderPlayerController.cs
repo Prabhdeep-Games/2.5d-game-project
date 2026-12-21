@@ -435,6 +435,36 @@ namespace TheSpaceBetween
         /// </summary>
         public IPlayerPath MovementPath { get; set; }
 
+        /// <summary>
+        /// For a cutscene that walks the protagonist with their own movement, so the speed, the steps, the animation and
+        /// the footsteps are exactly those of play: while set, it stands in for the movement keys (-1 to 1 along X, a part
+        /// of 1 walks slower), even under a control lock, and the keys themselves are ignored. Jump and slide stay locked
+        /// with the lock. Null gives the keys back. Whoever sets it clears it.
+        /// </summary>
+        public float? ScriptedMove { get; set; }
+
+        /// <summary>While Scripted Move is set, whether it runs (the run key). Ignored otherwise.</summary>
+        public bool ScriptedRun { get; set; }
+
+        /// <summary>Walking speed in units per second (Move Speed), so a scripted walk can turn a pace into Scripted Move.</summary>
+        public float MoveSpeed => moveSpeed;
+
+        /// <summary>Running speed in units per second (Run Speed).</summary>
+        public float RunSpeed => runSpeed;
+
+        /// <summary>Scripted Move, for an event in the Inspector (for example a trigger at the start of a cutscene walk).</summary>
+        public void ScriptMove(float input)
+        {
+            ScriptedMove = Mathf.Clamp(input, -1f, 1f);
+        }
+
+        /// <summary>Gives the movement back to the keys after Script Move.</summary>
+        public void EndScriptedMove()
+        {
+            ScriptedMove = null;
+            ScriptedRun = false;
+        }
+
         /// <summary>How fast the player actually moved last frame, in units per second, along the ground, a surface or the air.</summary>
         public float Speed => Velocity.magnitude;
 
@@ -553,7 +583,8 @@ namespace TheSpaceBetween
                 return;
             }
 
-            float input = controlLocked ? 0f : moveAction.ReadValue<float>();
+            bool scripted = ScriptedMove.HasValue;
+            float input = scripted ? Mathf.Clamp(ScriptedMove.Value, -1f, 1f) : controlLocked ? 0f : moveAction.ReadValue<float>();
             float heldOnWall = HeldOnWall(input);
             if (isWallRunning && !controlLocked)
             {
@@ -573,12 +604,12 @@ namespace TheSpaceBetween
                 facingSign = Mathf.Sign(input);
             }
 
-            if (!controlLocked && slideAction.WasPressedThisFrame())
+            if (!controlLocked && !scripted && slideAction.WasPressedThisFrame())
             {
                 slideRequestedUntil = Time.time + SlideBufferSeconds;
             }
 
-            isRunning = runAction.IsPressed() && Mathf.Abs(input) > FacingInputThreshold;
+            isRunning = (scripted ? ScriptedRun : runAction.IsPressed()) && Mathf.Abs(input) > FacingInputThreshold;
 
             // Under a low ceiling there is no room to stand up, so a slide cannot turn into a wall run yet.
             bool canLeaveGround = !isSliding || HasHeadroom();
@@ -1360,7 +1391,7 @@ namespace TheSpaceBetween
         // A lock ignores the button, so a press during it cannot start a jump as soon as it ends.
         private bool JumpPressedThisFrame()
         {
-            return !controlLocked && jumpAction.WasPressedThisFrame();
+            return !controlLocked && !ScriptedMove.HasValue && jumpAction.WasPressedThisFrame();
         }
 
         private float JumpSpeed()

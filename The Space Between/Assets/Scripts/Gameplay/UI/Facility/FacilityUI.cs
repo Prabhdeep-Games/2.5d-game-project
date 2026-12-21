@@ -196,6 +196,7 @@ namespace TheSpaceBetween
         private bool locked;
         private bool controlLockedBefore;
         private bool swapEnabledBefore;
+        private Coroutine swapReturning;
         private float timeScaleBefore = 1f;
         private float loadingProgress;
         private int handledFrame = -1;
@@ -613,12 +614,20 @@ namespace TheSpaceBetween
             {
                 if (on)
                 {
-                    swapEnabledBefore = swap.enabled;
+                    // A swap still on its way back (waiting for the mouse button below) counts as on: a lock that comes
+                    // straight after another, such as CONTAINED right after the drones' cutscene, must give it back too.
+                    swapEnabledBefore = swap.enabled || swapReturning != null;
+                    if (swapReturning != null)
+                    {
+                        StopCoroutine(swapReturning);
+                        swapReturning = null;
+                    }
+
                     swap.enabled = false;
                 }
                 else if (swapEnabledBefore)
                 {
-                    StartCoroutine(EnableSwapWhenReleased());
+                    swapReturning = StartCoroutine(EnableSwapWhenReleased());
                 }
             }
 
@@ -634,6 +643,7 @@ namespace TheSpaceBetween
             }
 
             yield return null;
+            swapReturning = null;
             if (!locked && swap != null)
             {
                 swap.enabled = true;

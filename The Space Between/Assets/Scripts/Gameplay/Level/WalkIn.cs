@@ -13,8 +13,11 @@ namespace TheSpaceBetween
     ///
     /// It plays once, when the level begins at its first room: loaded from the level before, by Continue at the first room,
     /// or opened directly with the player near Stop At. Loaded at a later room it is skipped, and a restart of the room
-    /// afterwards never plays it again. The walk is moved by this script with the player controller switched off, as in
-    /// the other cutscenes, so the controller is unchanged. Real time throughout.
+    /// afterwards never plays it again. Real time throughout.
+    ///
+    /// By default the walk is moved by this script with the player controller switched off, as in the other cutscenes.
+    /// With Own Movement the controller walks the protagonist itself (its Scripted Move standing in for the keys), so the
+    /// steps, the animation, the grounding and the footsteps are exactly those of play.
     /// </summary>
     public sealed class WalkIn : MonoBehaviour
     {
@@ -46,10 +49,19 @@ namespace TheSpaceBetween
         [Tooltip("Opened directly (no loading screen), it plays when the player starts this close to Stop At, or anywhere on the way in between Start At and Stop At.")]
         [SerializeField, Min(0.5f)] private float startRadius = 8f;
 
-        [Tooltip("Optional: a door on the way in, open at the start, that closes behind the protagonist once they are Close Behind metres past it. Shut from the start when the walk is skipped.")]
+        [Tooltip("Walk with the player's own movement: the controller moves the body at the paces above, so the steps, the animation, the grounding and the footsteps are those of play. Off: this script moves the body with the controller switched off.")]
+        [SerializeField] private bool ownMovement;
+
+        //==================== DOOR =====================
+        [Header("Door")]
+        [Tooltip("Optional: a door on the way in that closes behind the protagonist once they are all the way through it. Shut from the start when the walk is skipped.")]
         [SerializeField] private AccessDoor doorBehind;
 
+        [Tooltip("How far the protagonist's back must be past the far face of the door before it starts to close, in metres.")]
         [SerializeField, Min(0f)] private float closeBehind = 1.5f;
+
+        [Tooltip("The door is shut when the level opens: it opens first, the protagonist walks through once it is open, and control returns once it has shut behind them. Off: the door is open from the start.")]
+        [SerializeField] private bool doorOpensFirst;
 
         //==================== CAMERA =====================
         [Header("Camera")]
@@ -78,6 +90,9 @@ namespace TheSpaceBetween
         public Transform StartAt => startAt;
 
         public Transform StopAt => stopAt;
+
+        /// <summary>The door walked through, if any.</summary>
+        public AccessDoor DoorBehind => doorBehind;
 
         private void Awake()
         {
@@ -122,6 +137,11 @@ namespace TheSpaceBetween
                 holdCamera.Prioritize();
             }
 
+            if (doorOpensFirst && doorBehind != null)
+            {
+                doorBehind.LockShutNow();
+            }
+
             // The Facility UI puts the player at the room's start behind the loading screen; the walk starts after that.
             while (ui != null && ui.IsArriving)
             {
@@ -130,17 +150,18 @@ namespace TheSpaceBetween
 
             Animator animator = player.GetComponentInChildren<Animator>();
             PlayerAnimationDriver driver = player.GetComponent<PlayerAnimationDriver>();
-            if (driver != null)
+            if (driver != null && !ownMovement)
             {
                 driver.enabled = false;
             }
 
-            player.enabled = false;
+            player.enabled = ownMovement;
             float feetBelowPivot = body.center.y - body.height * 0.5f;
             body.enabled = false;
             player.transform.position = new Vector3(startAt.position.x, startAt.position.y - feetBelowPivot + body.skinWidth, player.transform.position.z);
             body.enabled = true;
             Physics.SyncTransforms();
+            player.ResetMotion();
 
             float sign = stopAt.position.x >= startAt.position.x ? 1f : -1f;
             CharacterFacing facing = player.GetComponentInChildren<CharacterFacing>();
@@ -149,43 +170,26 @@ namespace TheSpaceBetween
                 facing.SnapTo(sign);
             }
 
-            if (animator != null)
+            // The door opens first and the protagonist waits behind it, out of the light, until it is open.
+            if (doorOpensFirst && doorBehind != null)
             {
-                animator.SetBool("IsGrounded", true);
-                animator.SetFloat("VerticalSpeed", 0f);
-                animator.SetFloat("Speed", enterSpeed);
-                animator.CrossFadeInFixedTime("Locomotion", 0f);
+                stage = "Door Opening";
+                doorBehind.Unlock();
+                doorBehind.Open();
+                float openBy = Time.unscaledTime + doorBehind.UnlockSeconds + 6f;
+                while (doorBehind.State != AccessDoor.DoorState.Open && Time.unscaledTime < openBy)
+                {
+                    yield return null;
+                }
             }
 
-            // 1-2. In at a run, easing down to a walk for the last metres, then the stop.
-            stage = "Walking In";
-            float until = Time.unscaledTime + 30f;
-            while (Time.unscaledTime < until)
+            if (ownMovement)
             {
-                float left = (stopAt.position.x - player.transform.position.x) * sign;
-                if (left <= 0.02f)
-                {
-                    break;
-                }
-
-                float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
-                float walk = Mathf.Min(endWalkSpeed, enterSpeed);
-                float pace = left > endWalkDistance
-                    ? Mathf.Min(enterSpeed, Mathf.Sqrt(walk * walk + 2f * slowing * (left - endWalkDistance)))
-                    : Mathf.Min(walk, Mathf.Sqrt(2f * slowing * left) + 0.3f);
-                body.Move(new Vector3(Mathf.Min(pace * dt, left) * sign, -2f * dt, 0f));
-                CloseDoorBehind(sign);
-                if (animator != null)
-                {
-                    animator.SetFloat("Speed", pace);
-                }
-
-                yield return null;
+                yield return WalkWithOwnMovement(sign);
             }
-
-            if (animator != null)
+            else
             {
-                animator.SetFloat("Speed", 0f);
+                yield return WalkMoved(body, animator, sign);
             }
 
             // 3. Standing, then back to play. A stop short of the door's margin still leaves it shut.
@@ -203,6 +207,17 @@ namespace TheSpaceBetween
             }
 
             yield return WaitReal(afterSeconds);
+
+            // The cutscene ends once the door has shut behind them, never while it is still coming down.
+            if (doorOpensFirst && doorBehind != null)
+            {
+                float shutBy = Time.unscaledTime + 6f;
+                while (doorBehind.State != AccessDoor.DoorState.Closed && Time.unscaledTime < shutBy)
+                {
+                    yield return null;
+                }
+            }
+
             if (holdCamera != null)
             {
                 holdCamera.enabled = false;
@@ -211,6 +226,92 @@ namespace TheSpaceBetween
             ui?.SetCutscene(false);
             stage = "Done";
             Finished = true;
+        }
+
+        // The pace along the way in: the run, easing down to the walk for the last metres, then the stop.
+        private float PaceAt(float left)
+        {
+            float walk = Mathf.Min(endWalkSpeed, enterSpeed);
+            return left > endWalkDistance
+                ? Mathf.Min(enterSpeed, Mathf.Sqrt(walk * walk + 2f * slowing * (left - endWalkDistance)))
+                : Mathf.Min(walk, Mathf.Sqrt(2f * slowing * left) + 0.3f);
+        }
+
+        // 1-2. The controller walks the protagonist: the pace becomes its movement input (a part of the walk or the run).
+        private IEnumerator WalkWithOwnMovement(float sign)
+        {
+            stage = "Walking In";
+            float until = Time.unscaledTime + 30f;
+            float lastX = player.transform.position.x;
+            float stuck = 0f;
+            while (Time.unscaledTime < until)
+            {
+                float left = (stopAt.position.x - player.transform.position.x) * sign;
+                if (left <= 0.02f)
+                {
+                    break;
+                }
+
+                // Never further than what is left in one frame, so the stop lands on Stop At.
+                float pace = Mathf.Min(PaceAt(left), left / Mathf.Max(Time.deltaTime, 0.001f));
+                bool run = pace > player.MoveSpeed + 0.01f;
+                float full = run ? player.RunSpeed : player.MoveSpeed;
+                player.ScriptedRun = run;
+                player.ScriptedMove = full > 0f ? sign * Mathf.Clamp01(pace / full) : 0f;
+                CloseDoorBehind(sign);
+                yield return null;
+
+                stuck = Mathf.Abs(player.transform.position.x - lastX) < 0.001f && Time.deltaTime > 0f ? stuck + Time.deltaTime : 0f;
+                lastX = player.transform.position.x;
+                if (stuck > 1f)
+                {
+                    Debug.LogWarning($"[{nameof(WalkIn)}] The walk in was blocked at x {lastX:0.00}; control returns here.", this);
+                    break;
+                }
+            }
+
+            player.ScriptedMove = null;
+            player.ScriptedRun = false;
+            CloseDoorBehind(sign);
+        }
+
+        // 1-2. This script moves the body, with the controller switched off, and gives the Animator the real speed.
+        private IEnumerator WalkMoved(CharacterController body, Animator animator, float sign)
+        {
+            if (animator != null)
+            {
+                animator.SetBool("IsGrounded", true);
+                animator.SetFloat("VerticalSpeed", 0f);
+                animator.SetFloat("Speed", enterSpeed);
+                animator.CrossFadeInFixedTime("Locomotion", 0f);
+            }
+
+            stage = "Walking In";
+            float until = Time.unscaledTime + 30f;
+            while (Time.unscaledTime < until)
+            {
+                float left = (stopAt.position.x - player.transform.position.x) * sign;
+                if (left <= 0.02f)
+                {
+                    break;
+                }
+
+                float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+                float pace = PaceAt(left);
+                body.Move(new Vector3(Mathf.Min(pace * dt, left) * sign, -2f * dt, 0f));
+                CloseDoorBehind(sign);
+                if (animator != null)
+                {
+                    animator.SetFloat("Speed", pace);
+                }
+
+                yield return null;
+            }
+
+            if (animator != null)
+            {
+                animator.SetFloat("Speed", 0f);
+            }
         }
 
         private void Skip(string why)
@@ -255,11 +356,20 @@ namespace TheSpaceBetween
             return x >= Mathf.Min(startAt.position.x, stopAt.position.x) && x <= Mathf.Max(startAt.position.x, stopAt.position.x);
         }
 
-        // The door behind shuts once the protagonist is clear of it (it would wait anyway rather than close onto them).
+        // The door behind shuts only once the protagonist is all the way through: their back (the far side of the body)
+        // Close Behind past the door's far face, so it never starts coming down while they are still in the doorway.
         private void CloseDoorBehind(float sign)
         {
-            if (doorBehind != null && doorBehind.State != AccessDoor.DoorState.Closing && doorBehind.State != AccessDoor.DoorState.Closed
-                && (player.transform.position.x - doorBehind.transform.position.x) * sign >= closeBehind)
+            if (doorBehind == null || doorBehind.State == AccessDoor.DoorState.Closing || doorBehind.State == AccessDoor.DoorState.Closed)
+            {
+                return;
+            }
+
+            Collider body = player.GetComponent<CharacterController>();
+            Collider door = doorBehind.GetComponentInChildren<Collider>();
+            float back = body != null ? (sign > 0f ? body.bounds.min.x : body.bounds.max.x) : player.transform.position.x;
+            float farFace = door != null ? (sign > 0f ? door.bounds.max.x : door.bounds.min.x) : doorBehind.transform.position.x;
+            if ((back - farFace) * sign >= closeBehind)
             {
                 doorBehind.Lock();
             }

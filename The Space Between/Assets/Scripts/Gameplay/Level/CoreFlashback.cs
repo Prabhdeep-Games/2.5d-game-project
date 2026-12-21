@@ -140,6 +140,7 @@ namespace TheSpaceBetween
         private Swappable subjectBody;
         private SwapFeedback playerFeedback;
         private ReachPose playerReach;
+        private CharacterFacing heldFacing;
         private Animator playerAnimator;
         private PlayerAnimationDriver playerDriver;
         private FacilityUI ui;
@@ -554,9 +555,12 @@ namespace TheSpaceBetween
                 playerAnimator.SetFloat("Speed", 0f);
             }
 
+            // Held, not snapped: Character Facing picks its direction again every frame (towards the nearest swap target
+            // while standing still), which turned the protagonist's back on the glass with the hand still raised to it.
             if (facing != null)
             {
-                facing.SnapTo(glassPoint != null ? glassPoint.position.x - player.transform.position.x : sign);
+                facing.Hold(glassPoint != null ? glassPoint.position.x - player.transform.position.x : sign);
+                heldFacing = facing;
             }
 
             player.ResetMotion();
@@ -755,6 +759,12 @@ namespace TheSpaceBetween
             {
                 Destroy(playerReach);
                 playerReach = null;
+            }
+
+            if (heldFacing != null)
+            {
+                heldFacing.Release();
+                heldFacing = null;
             }
 
             if (player != null)
