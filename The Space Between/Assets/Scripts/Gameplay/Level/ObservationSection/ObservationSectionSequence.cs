@@ -21,6 +21,10 @@ namespace TheSpaceBetween
     /// 5. The room's reset puts everything back for the retry: panels and switch off, gate shut and locked, camera back on
     ///    with its alarm cleared, light off, drones back in their hatches.
     /// With Camera On From Start off it behaves as first built: the camera only switches on as the gate opens.
+    ///
+    /// Also the answer to any other security camera that spots the player (the Lockdown Annex, the Core Eye): without panels
+    /// and gate only parts 3 to 5 are left, one sequence per camera. With Leave Camera Power on, the retry does not touch the
+    /// camera's switch, for a camera that a panel or another sequence turns on and off.
     /// The drones are the placeholder security drones, left Dormant (so their own pursuit never runs) and moved here.
     /// </summary>
     public sealed class ObservationSectionSequence : MonoBehaviour
@@ -34,6 +38,9 @@ namespace TheSpaceBetween
         [Tooltip("The camera watches from the start, so it has to be switched off (or avoided) before the panels are used. Off: it only switches on as the gate opens, so the player is always seen.")]
         [SerializeField] private bool cameraOnFromStart = true;
 
+        [Tooltip("The retry only clears the camera's alarm and leaves its power alone, for a camera that something else switches.")]
+        [SerializeField] private bool leaveCameraPower;
+
         [Tooltip("Optional: the panel, outside the camera's view, that switches the camera off. Put back to off by the retry.")]
         [SerializeField] private ControlPanel watcherSwitch;
         [SerializeField] private Light securityLight;
@@ -45,6 +52,9 @@ namespace TheSpaceBetween
 
         [Tooltip("Drones that come from ahead, through the gate.")]
         [SerializeField] private List<Transform> dronesAhead = new List<Transform>();
+
+        [Tooltip("Where the drones come into view from, measured from their place at the player: metres out to their own side, up, and towards the camera. Zero: they come from where they stand in the scene. For rooms with walls and ceilings in the way.")]
+        [SerializeField] private Vector3 flyInFrom;
 
         [Tooltip("The wide camera that shows both groups closing in. Left switched off in the scene.")]
         [SerializeField] private CinemachineCamera interceptionCamera;
@@ -123,7 +133,7 @@ namespace TheSpaceBetween
                 room.WasReset += ResetSection;
             }
 
-            if (detectionCamera != null && !cameraOnFromStart)
+            if (detectionCamera != null && !cameraOnFromStart && !leaveCameraPower)
             {
                 detectionCamera.SetPowered(false);
             }
@@ -205,11 +215,20 @@ namespace TheSpaceBetween
                 gate.Lock();
             }
 
-            // Control is taken as soon as the protagonist is on the ground (a breach mid-jump lands first).
+            // Control is taken as soon as the protagonist is on the ground (a breach mid-jump or mid-swap ends first). A fall
+            // that ends in a hazard instead fails the room by itself, and its reset stops this.
+            SwapAbility swap = player.GetComponent<SwapAbility>();
             float waitFrom = Time.unscaledTime;
-            while (!player.IsGrounded && Time.unscaledTime - waitFrom < 1.5f)
+            while ((!player.IsGrounded && Time.unscaledTime - waitFrom < 1.5f) || (swap != null && (swap.IsSwapping || swap.IsGesturing)))
             {
                 yield return null;
+            }
+
+            // Switched off in that moment, by its panel or with the core: the breach is called off.
+            if (leaveCameraPower && detectionCamera != null && !detectionCamera.IsActive)
+            {
+                CallOff(ui);
+                yield break;
             }
 
             TakeControl(ui);
@@ -225,14 +244,17 @@ namespace TheSpaceBetween
                 float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
                 walked += dt;
                 float ease = Mathf.Clamp01((walkBeforeDrones - walked) / 0.35f);
+
+                // On a narrow ledge they stop at its edge instead of walking off.
+                float pace = FloorAhead(facing) ? walkSpeed * ease : 0f;
                 if (body != null && body.enabled)
                 {
-                    body.Move(new Vector3(facing * walkSpeed * ease * dt, -2f * dt, 0f));
+                    body.Move(new Vector3(facing * pace * dt, -2f * dt, 0f));
                 }
 
                 if (animator != null)
                 {
-                    animator.SetFloat("Speed", walkSpeed * ease);
+                    animator.SetFloat("Speed", pace);
                 }
 
                 yield return null;
@@ -260,9 +282,15 @@ namespace TheSpaceBetween
                 bool behind = i < dronesBehind.Count;
                 int slot = behind ? i : i - dronesBehind.Count;
                 float side = behind ? -1f : 1f;
+                var offset = new Vector3(side * (2.6f + slot * 1.4f), 2.2f + slot * 0.7f, 0f);
+                offsets.Add(offset);
+                if (d != null && flyInFrom != Vector3.zero)
+                {
+                    d.position = player.transform.position + offset + new Vector3(side * flyInFrom.x, flyInFrom.y, -flyInFrom.z);
+                }
+
                 from.Add(d != null ? d.position : Vector3.zero);
                 SetHum(d, true);
-                offsets.Add(new Vector3(side * (2.6f + slot * 1.4f), 2.2f + slot * 0.7f, 0f));
                 i++;
             }
 
@@ -297,6 +325,26 @@ namespace TheSpaceBetween
             {
                 ResetSection();
             }
+        }
+
+        private void CallOff(FacilityUI ui)
+        {
+            ui?.HideMessage(0.2f);
+            if (securityLight != null)
+            {
+                securityLight.color = lightCalm;
+                securityLight.enabled = false;
+            }
+
+            stage = "Waiting";
+            breached = false;
+        }
+
+        // Whether there is something to stand on a step further along.
+        private bool FloorAhead(float facing)
+        {
+            Vector3 from = player.transform.position + new Vector3(facing * 0.6f, 0f, 0f);
+            return Physics.Raycast(from, Vector3.down, 1.8f, ~LayerMask.GetMask("Ignore Raycast", "UI"), QueryTriggerInteraction.Ignore);
         }
 
         // The cutscene takes over: no control, and the body is moved by the sequence (the animation would otherwise keep the
@@ -340,6 +388,11 @@ namespace TheSpaceBetween
                 FacilityUI.Current?.SetCutscene(false);
                 GiveControlBack();
             }
+            else if (stage == "Breach")
+            {
+                // Restarted before control was taken, so nothing else takes the breach text down.
+                FacilityUI.Current?.HideMessage(0.2f);
+            }
 
             StopAllCoroutines();
             foreach (ControlPanel p in panels)
@@ -368,7 +421,10 @@ namespace TheSpaceBetween
             if (detectionCamera != null)
             {
                 detectionCamera.ClearAlarm();
-                detectionCamera.SetPowered(cameraOnFromStart);
+                if (!leaveCameraPower)
+                {
+                    detectionCamera.SetPowered(cameraOnFromStart);
+                }
             }
 
             if (securityLight != null)
