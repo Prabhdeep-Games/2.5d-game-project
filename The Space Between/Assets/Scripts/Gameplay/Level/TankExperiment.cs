@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace TheSpaceBetween
@@ -10,6 +11,9 @@ namespace TheSpaceBetween
     ///
     /// Decoration only: the figure cannot be swapped with and nothing here touches the swap itself. It needs the machine:
     /// once the tank's Machine Motion has stopped (the core's shutdown), the rod and the figure stay dead. Game time.
+    ///
+    /// When the housing it belongs to leaves its cradle, the Core Shutdown breaks the tank away: the rod snaps, its broken
+    /// end keeps sparking, the tank falls and its glass breaks where it lands. A room restart hangs it back up.
     /// </summary>
     public sealed class TankExperiment : MonoBehaviour
     {
@@ -31,6 +35,23 @@ namespace TheSpaceBetween
 
         [Tooltip("The tank's own movement. The experiment stops when it does.")]
         [SerializeField] private MachineMotion machine;
+
+        [Tooltip("The tank hanging from the rod, with the figure inside. It falls when its housing leaves the cradle.")]
+        [SerializeField] private Transform tank;
+
+        [Tooltip("The tank's glass panes, broken (hidden) when the tank lands.")]
+        [SerializeField] private List<Renderer> glass = new List<Renderer>();
+
+        //==================== SOUND =====================
+        [Header("Sound")]
+        [Tooltip("3D source at the foot of the rod: the pulse, and the rod snapping. Silent when empty.")]
+        [SerializeField] private AudioSource rodSound;
+
+        [Tooltip("A quiet fizz that follows the pulse down the rod and snaps as it reaches the tank. One is picked each time.")]
+        [SerializeField] private AudioClip[] pulseClips;
+
+        [Tooltip("3D source on the tank itself, falling with it: the landing and the glass.")]
+        [SerializeField] private AudioSource tankSound;
 
         //==================== TIMING =====================
         [Header("Timing")]
@@ -57,6 +78,10 @@ namespace TheSpaceBetween
         private float nextAt;
         private float turnAt;
         private bool turned = true;
+        private bool pulseHeard;
+        private Transform sparksHome;
+        private Vector3 sparksLocalPosition;
+        private Quaternion sparksLocalRotation;
 
         /// <summary>How many times the figure has been displaced.</summary>
         public int Displacements => displacements;
@@ -66,12 +91,29 @@ namespace TheSpaceBetween
 
         public bool IsSplit => split != null && split.IsPlaying;
 
+        public Transform Tank => tank;
+
+        /// <summary>True from the rod snapping until the room is restarted.</summary>
+        public bool IsBroken { get; private set; }
+
+        /// <summary>True once the fallen tank's glass has broken.</summary>
+        public bool GlassBroken { get; private set; }
+
+        /// <summary>How many pulse sounds have played, for checking they follow the pulses.</summary>
+        public int PulsesHeard { get; private set; }
+
         //==================== LIFECYCLE =====================
         private void Awake()
         {
             split = new DisplacementRenderer();
             block = new MaterialPropertyBlock();
             firstFacing = figure.transform.localRotation;
+            if (sparks != null)
+            {
+                sparksHome = sparks.transform.parent;
+                sparksLocalPosition = sparks.transform.localPosition;
+                sparksLocalRotation = sparks.transform.localRotation;
+            }
         }
 
         // The very same look as the player's swap. The rods differ in length, so each tells the shared material its own.
@@ -110,7 +152,7 @@ namespace TheSpaceBetween
                 Settle();
             }
 
-            if (machine != null && machine.Drive < StoppedDrive)
+            if (IsBroken || (machine != null && machine.Drive < StoppedDrive))
             {
                 ShowPulse(-1f);
                 nextAt = Time.time + every.x;
@@ -119,10 +161,121 @@ namespace TheSpaceBetween
 
             float untilNext = nextAt - Time.time;
             ShowPulse(untilNext < pulseSeconds ? 1f - Mathf.Max(untilNext, 0f) / pulseSeconds : -1f);
+
+            // The fizz starts with the pulse, so its snap lands as the pulse reaches the tank and the sparks jump.
+            if (untilNext < pulseSeconds && !pulseHeard)
+            {
+                pulseHeard = true;
+                PlayPulseSound();
+            }
+
             if (untilNext <= 0f)
             {
                 Displace();
+                pulseHeard = false;
                 nextAt = Time.time + Random.Range(every.x, every.y);
+            }
+        }
+
+        //==================== BREAKING AWAY =====================
+        /// <summary>
+        /// The rod snaps above the tank: the sparks stay on the rod's broken end and keep falling from it, the experiment
+        /// stops. The Core Shutdown drops the tank itself.
+        /// </summary>
+        public void BreakAway(AudioClip snap)
+        {
+            if (IsBroken)
+            {
+                return;
+            }
+
+            IsBroken = true;
+            ShowPulse(-1f);
+            split.Stop();
+            if (rodSound != null && snap != null)
+            {
+                rodSound.PlayOneShot(snap);
+            }
+
+            if (sparks != null)
+            {
+                sparks.transform.SetParent(rod != null ? rod.transform : transform, true);
+                sparks.Burst();
+                sparks.Play();
+            }
+        }
+
+        /// <summary>The fallen tank has hit the ground: the glass breaks.</summary>
+        public void Land(AudioClip hit, AudioClip glassBreaking)
+        {
+            GlassBroken = true;
+            foreach (Renderer pane in glass)
+            {
+                if (pane != null)
+                {
+                    pane.enabled = false;
+                }
+            }
+
+            if (tankSound != null)
+            {
+                if (hit != null)
+                {
+                    tankSound.PlayOneShot(hit);
+                }
+
+                if (glassBreaking != null)
+                {
+                    tankSound.PlayOneShot(glassBreaking, 0.8f);
+                }
+            }
+        }
+
+        /// <summary>The power is gone: the broken rod stops sparking.</summary>
+        public void PowerDown()
+        {
+            if (sparks != null && IsBroken)
+            {
+                sparks.Stop();
+            }
+        }
+
+        /// <summary>The room restart: the rod is whole again and the tank (put back by the Core Shutdown) has its glass.</summary>
+        public void Restore()
+        {
+            IsBroken = false;
+            GlassBroken = false;
+            pulseHeard = false;
+            nextAt = Time.time + Random.Range(pulseSeconds, every.y);
+            foreach (Renderer pane in glass)
+            {
+                if (pane != null)
+                {
+                    pane.enabled = true;
+                }
+            }
+
+            if (sparks != null && sparksHome != null)
+            {
+                sparks.Stop();
+                sparks.transform.SetParent(sparksHome, false);
+                sparks.transform.SetLocalPositionAndRotation(sparksLocalPosition, sparksLocalRotation);
+            }
+        }
+
+        private void PlayPulseSound()
+        {
+            if (rodSound == null || pulseClips == null || pulseClips.Length == 0)
+            {
+                return;
+            }
+
+            AudioClip clip = pulseClips[Random.Range(0, pulseClips.Length)];
+            if (clip != null)
+            {
+                PulsesHeard++;
+                rodSound.pitch = Random.Range(0.94f, 1.06f);
+                rodSound.PlayOneShot(clip);
             }
         }
 
