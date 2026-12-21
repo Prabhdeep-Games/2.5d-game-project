@@ -39,11 +39,11 @@ Material:
     m_Ints: []
     m_Floats:
     - _CableLength: 3.25
-    - _FlickerDetail: 7
-    - _FlickerSpeed: 9
+    - _FlickerDetail: 32.99
+    - _FlickerSpeed: 21.06
     - _Metallic: 0.45
-    - _PulsePosition: -1
-    - _PulseWidth: 0.16
+    - _PulsePosition: 1.12
+    - _PulseWidth: 0.87
     - _QueueControl: 0
     - _QueueOffset: 0
     - _Smoothness: 0.42
