@@ -111,6 +111,12 @@ namespace TheSpaceBetween.Tests
         private IEnumerator Load(string scene)
         {
             yield return LoadByName(scene);
+            restPlaces.Clear();
+            foreach (Swappable box in Object.FindObjectsByType<Swappable>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                restPlaces[box] = box.transform.localPosition;
+            }
+
             yield return null;
             Gather();
             yield return WaitReal(0.5f);
@@ -1077,9 +1083,33 @@ namespace TheSpaceBetween.Tests
 
             // Getting up plays to its end (it was cut two thirds of the way up, and the rest slid the body with no step).
             float risen = 0f;
-            float upUntil = Time.realtimeSinceStartup + 6f;
+            float upUntil = Time.realtimeSinceStartup + 7f;
+            var joints = new[] { HumanBodyBones.Hips, HumanBodyBones.Head, HumanBodyBones.LeftHand, HumanBodyBones.RightHand, HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot };
+            var before = new Vector3[joints.Length];
+            float fastest = 0f;
+            string fastestWas = "";
+            float hipsHighest = 0f, hipsDrop = 0f, poseSeconds = 1f;
+            int frame = 0;
             while (opening.Stage == "Getting Up" && Time.realtimeSinceStartup < upUntil)
             {
+                // Read before this frame's animation: the pose shown last frame, which took last frame's time to get there.
+                for (int i = 0; i < joints.Length; i++)
+                {
+                    Vector3 at = body.GetBoneTransform(joints[i]).position;
+                    float speed = Vector3.Distance(at, before[i]) / Mathf.Max(poseSeconds, 1f / 60f);
+                    if (frame > 1 && speed > fastest)
+                    {
+                        fastest = speed;
+                        fastestWas = joints[i].ToString();
+                    }
+
+                    before[i] = at;
+                }
+
+                poseSeconds = Time.unscaledDeltaTime;
+                hipsHighest = Mathf.Max(hipsHighest, before[0].y);
+                hipsDrop = Mathf.Max(hipsDrop, hipsHighest - before[0].y);
+                frame++;
                 AnimatorStateInfo rising = body.GetCurrentAnimatorStateInfo(0);
                 if (rising.IsName("GetUp"))
                 {
@@ -1090,6 +1120,8 @@ namespace TheSpaceBetween.Tests
             }
 
             Assert.Greater(risen, 0.85f, "Getting up plays to its end before standing.");
+            Assert.Less(fastest, 3f, $"No part of the body jumps while getting up from the crawl. Fastest: {fastestWas} at {fastest:F2} m/s");
+            Assert.Less(hipsDrop, 0.06f, "The body rises all the way, with no hop on the way up.");
 
             // Standing, before the hand-over: the keys still move nothing.
             Assert.AreEqual("Standing", opening.Stage);
@@ -1619,7 +1651,10 @@ namespace TheSpaceBetween.Tests
             yield return WaitRealUntil(() => SceneManager.GetActiveScene().name == Level06, 15f);
             yield return WaitRealUntil(() => FacilityUI.Current != null && !FacilityUI.Current.LoadingVisible, 6f);
             Assert.AreEqual(Level06, SceneManager.GetActiveScene().name);
-            Assert.IsFalse(GameplayHold.Active);
+            // The Central Core opens on the walk through its gate: play stays on hold until that is over, then comes back.
+            yield return WaitForTheWalkIn();
+            yield return WaitRealUntil(() => !GameplayHold.Active, 3f);
+            Assert.IsFalse(GameplayHold.Active, "Control comes back in the Central Core.");
         }
 
         //==================== EVERY LEVEL =====================
@@ -3206,8 +3241,65 @@ namespace TheSpaceBetween.Tests
                 }
             }
 
+            // Swapping the boxes to the Swap Housing prefab (21 Dec 2026) gave them that prefab's name, so a box that no
+            // longer carries its own name is found by its place in the room.
+            if (BoxPlaces.TryGetValue(crate, out Vector3[] places))
+            {
+                foreach (Swappable box in root.GetComponentsInChildren<Swappable>(true))
+                {
+                    // Where it rested when the level loaded: a swap may have moved it since.
+                    Vector3 rested = restPlaces.TryGetValue(box, out Vector3 noted) ? noted : box.transform.localPosition;
+                    foreach (Vector3 place in places)
+                    {
+                        if (Vector3.Distance(rested, place) < 0.05f)
+                        {
+                            return box;
+                        }
+                    }
+                }
+            }
+
             Assert.Fail($"'{part}' has no '{crate}'.");
             return null;
+        }
+
+        private static readonly Dictionary<Swappable, Vector3> restPlaces = new Dictionary<Swappable, Vector3>();
+
+        // Where each box rests in its room. The same number is used in several rooms, each with its own place.
+        private static readonly Dictionary<string, Vector3[]> BoxPlaces = new Dictionary<string, Vector3[]>
+        {
+            { "Swap Crate 1", new[] { new Vector3(12.55f, 2.5f, 0f), new Vector3(13.55f, 3f, 0f), new Vector3(13.55f, 3.5f, 0f) } },
+            { "Swap Crate 2", new[] { new Vector3(19.55f, 2.5f, 0f), new Vector3(19.55f, 5.5f, 0f), new Vector3(24.55f, 6.5f, 0f) } },
+            { "Swap Crate 3", new[] { new Vector3(26.55f, 2.5f, 0f), new Vector3(25.55f, 8f, 0f) } },
+            { "Swap Crate A", new[] { new Vector3(10.61f, 3f, 0f) } },
+            { "Swap Crate B", new[] { new Vector3(16.05f, 6f, 0f) } },
+            { "Swap Crate C", new[] { new Vector3(10.45f, 8.5f, 0f) } },
+            { "Swap Crate D", new[] { new Vector3(16.05f, 11f, 0f) } },
+            { "Swap Crate E (decoy)", new[] { new Vector3(18.55f, 2f, 0f) } },
+            { "Swap Crate (behind the column)", new[] { new Vector3(22.55f, 4f, 0f) } },
+            { "Swap Crate (beyond the glass)", new[] { new Vector3(19.7f, 1f, 0f), new Vector3(16.5f, 1f, 0f) } },
+            { "Swap Crate (on the alcove)", new[] { new Vector3(9.54f, 2.8f, 0f) } },
+            { "Swap Crate 1 (first landing)", new[] { new Vector3(12.55f, 6f, 0f) } },
+            { "Swap Crate 2 (run up deck)", new[] { new Vector3(19.55f, 8.5f, 0f) } },
+            { "Swap Crate 1 (beyond the shutter)", new[] { new Vector3(21.6f, 0.5f, 0f) } },
+            { "Swap Crate 2 (control platform)", new[] { new Vector3(26.55f, 3.5f, 0f) } },
+        };
+
+        // The inverted world's three boxes, in route order: the first is nearest the way in, the last furthest left.
+        private static Swappable InvertedCrate(int number)
+        {
+            var inverted = new List<Swappable>();
+            foreach (Swappable box in Object.FindObjectsByType<Swappable>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (box.GravityInverted && box.GetComponent<CharacterController>() == null)
+                {
+                    inverted.Add(box);
+                }
+            }
+
+            inverted.Sort((a, b) => b.transform.position.x.CompareTo(a.transform.position.x));
+            Assert.AreEqual(3, inverted.Count, "The inverted world has three boxes.");
+            return inverted[number - 1];
         }
 
         private IEnumerator StandAt(float x, float floorY)
@@ -3303,6 +3395,8 @@ namespace TheSpaceBetween.Tests
                 }
 
                 Assert.AreEqual("ARC_SwapHousing", s.GetComponent<Renderer>().sharedMaterial.name, $"'{s.name}' is the grey crate.");
+                Assert.NotNull(s.transform.Find("Frame Top"), $"'{s.name}' is a Swap Housing, with its frame.");
+                Assert.AreEqual(1, s.GetComponentsInChildren<Collider>(true).Length, $"'{s.name}': only the box itself is solid, never its frame.");
                 Assert.NotNull(s.GetComponent<Rigidbody>(), $"'{s.name}' rests on its platform under gravity.");
             }
 
@@ -3663,7 +3757,7 @@ namespace TheSpaceBetween.Tests
             Swappable decoy = GalleryCrate(Shaft, "Swap Crate E (decoy)"), b = GalleryCrate(Shaft, "Swap Crate B"), c = GalleryCrate(Shaft, "Swap Crate C"), d = GalleryCrate(Shaft, "Swap Crate D");
             Vector3 decoyAt = decoy.transform.position;
             yield return WalkIn();
-            Swappable one = FindNamed("Inverted Swap Crate 1").GetComponent<Swappable>(), two = FindNamed("Inverted Swap Crate 2").GetComponent<Swappable>(), three = FindNamed("Inverted Swap Crate 3").GetComponent<Swappable>();
+            Swappable one = InvertedCrate(1), two = InvertedCrate(2), three = InvertedCrate(3);
             float began = Time.realtimeSinceStartup;
 
             // Traversal: three gaps.
@@ -3734,7 +3828,7 @@ namespace TheSpaceBetween.Tests
             yield return PressReset("from the arrival");
 
             yield return WalkIn();
-            Swappable one = FindNamed("Inverted Swap Crate 1").GetComponent<Swappable>();
+            Swappable one = InvertedCrate(1);
             yield return WaitReal(0.5f);
             Vector3 oneAt = one.transform.position;
             yield return StandInverted(88.8f, 14f);
@@ -3801,7 +3895,7 @@ namespace TheSpaceBetween.Tests
         {
             yield return OpenTheDistortion();
             yield return WalkIn();
-            Swappable one = FindNamed("Inverted Swap Crate 1").GetComponent<Swappable>();
+            Swappable one = InvertedCrate(1);
             yield return WaitReal(0.5f);
             Vector3 oneAt = one.transform.position;
             TutorialGuide guide = null;
@@ -3986,6 +4080,8 @@ namespace TheSpaceBetween.Tests
 
                 crates++;
                 Assert.AreEqual("ARC_SwapHousing", s.GetComponent<Renderer>().sharedMaterial.name, $"'{s.name}' is the grey crate.");
+                Assert.NotNull(s.transform.Find("Frame Top"), $"'{s.name}' is a Swap Housing, with its frame.");
+                Assert.AreEqual(1, s.GetComponentsInChildren<Collider>(true).Length, $"'{s.name}': only the box itself is solid, never its frame.");
             }
 
             Assert.AreEqual(8, crates, "Eight crates.");
@@ -4213,7 +4309,17 @@ namespace TheSpaceBetween.Tests
             float x0 = FindNamed(room).transform.position.x;
             Swappable crate = GalleryCrate(room, "Swap Crate (on the alcove)");
             ControlPanel pad = AnnexIn<ControlPanel>(room, "Pressure Pad (shutter)");
-            AccessDoor shutter = AnnexIn<AccessDoor>(room, "Service Shutter");
+            // The user swapped the Service Shutter for a Security Door on 21 Dec 2026: the one the pad drives, 14 m into the room.
+            AccessDoor shutter = null;
+            foreach (AccessDoor door in FindNamed(room).GetComponentsInChildren<AccessDoor>(true))
+            {
+                if (Mathf.Abs(door.transform.position.x - (x0 + 14f)) < 0.5f)
+                {
+                    shutter = door;
+                }
+            }
+
+            Assert.NotNull(shutter, "The pressure lock has its door.");
             ControlPanel panel = AnnexPart<ControlPanel>("Control Panel (door)");
             AccessDoor exit = AnnexExit(room);
 
@@ -5038,6 +5144,40 @@ namespace TheSpaceBetween.Tests
             return false;
         }
 
+        // The lowest point of something that fell (its meshes only, not its particles or wires).
+        private static float BottomOf(Transform fallen)
+        {
+            float bottom = float.MaxValue;
+            foreach (MeshRenderer renderer in fallen.GetComponentsInChildren<MeshRenderer>())
+            {
+                bottom = Mathf.Min(bottom, renderer.bounds.min.y);
+            }
+
+            return bottom;
+        }
+
+        // The highest solid surface under something that fell, ignoring its own colliders.
+        private static float FloorUnder(Transform fallen, out string floorName)
+        {
+            Vector3 from = new Vector3(fallen.position.x, BottomOf(fallen) + 0.6f, 0f);
+            float best = float.MinValue;
+            floorName = "nothing";
+            foreach (float z in new[] { 0f, 2f, 4f, 5.2f, 6f })
+            {
+                from.z = z;
+                foreach (RaycastHit hit in Physics.RaycastAll(from, Vector3.down, 6f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (!hit.transform.IsChildOf(fallen) && hit.point.y > best && hit.point.y < from.y - 0.01f)
+                    {
+                        best = hit.point.y;
+                        floorName = hit.collider.name;
+                    }
+                }
+            }
+
+            return best;
+        }
+
         // Past the memory's zone, so the flashback is skipped and the puzzle is powered at once.
         private IEnumerator SkipTheCoreMemory(CoreFlashback memory)
         {
@@ -5158,7 +5298,7 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest]
-        public IEnumerator Level06_ClimbingTheMachine_DisplacingEachHousing_StepsTheCoreDown_ThenItStopsAndTheExitOpens()
+        public IEnumerator Level06_ClimbingTheMachine_EachHousingOut_ShakesDropsTwoTanksAndRacesTheWheels_ThenTheWheelsFall_TheLightsGoOneByOne_AndTheExitOpens()
         {
             yield return Load(Level06);
             ShowAllRooms();
@@ -5176,8 +5316,30 @@ namespace TheSpaceBetween.Tests
 
             Vector3[] standAt = { CoreStandA, CoreStandB, CoreStandC };
             Vector3[] hideAt = { CoreHideLow, CoreHideLow, CoreHideHigh };
-            float lastDrive = core.MachineDrive;
-            Assert.AreEqual(1f, lastDrive, 0.01f, "The machine runs at full speed to begin with.");
+            float lastWheels = core.WheelDrive;
+            Assert.AreEqual(1f, core.MachineDrive, 0.01f, "The machine runs at full speed to begin with.");
+            Assert.AreEqual(1f, lastWheels, 0.01f, "The wheels turn at their own speed to begin with.");
+            Color amber = anchors[0].ShownColor;
+            Assert.Greater(amber.r, amber.g, "The cradles' lights start amber.");
+            foreach (CoreAnchor anchor in anchors)
+            {
+                Assert.NotNull(anchor.Wire, $"'{anchor.name}' has its wire to the core.");
+                Assert.AreEqual(2, anchor.Drops.Count, $"'{anchor.name}' holds two containment tanks.");
+            }
+
+            // The rods' pulses are heard: a quiet fizz with each pulse.
+            TankExperiment anyTank = anchors[0].Drops[0];
+            int heardBefore = anyTank.PulsesHeard;
+            yield return WaitRealUntil(() => anyTank.PulsesHeard > heardBefore, 6f);
+            Assert.Greater(anyTank.PulsesHeard, heardBefore, "Each pulse down a rod is heard.");
+            var hung = new Dictionary<TankExperiment, Vector3>();
+            foreach (CoreAnchor anchor in anchors)
+            {
+                foreach (TankExperiment tank in anchor.Drops)
+                {
+                    hung[tank] = tank.Tank.position;
+                }
+            }
             for (int i = 0; i < 3; i++)
             {
                 Teleport(hideAt[i]);
@@ -5191,26 +5353,62 @@ namespace TheSpaceBetween.Tests
                 Assert.AreEqual(SwapRejection.None, ability.LastResult, $"Housing {i + 1} can be swapped from where it is reached. At {player.transform.position}");
                 yield return WaitReal(0.2f);
                 Assert.IsTrue(anchors[i].Released, $"Swapping housing {i + 1} out of its cradle displaces it. Anchor at {anchors[i].Anchor.Center}");
+                Assert.AreEqual(i + 1, core.StepsShown, $"Housing {i + 1} is felt at once.");
+                Color pad = anchors[i].ShownColor;
+                Assert.IsTrue(pad.g > pad.r && pad.g > pad.b, $"Cradle {i + 1}'s light (and its wire) turns green. {pad}");
+                foreach (TankExperiment tank in anchors[i].Drops)
+                {
+                    Assert.IsTrue(tank.IsBroken, $"Housing {i + 1}: the rod of '{tank.name}' at x {tank.transform.position.x:F1} snaps.");
+                }
+
                 if (i < 2)
                 {
-                    yield return WaitRealUntil(() => core.StepsShown == i + 1 && core.Stage == "Running", 4f);
-                    Assert.AreEqual(i + 1, core.StepsShown, $"Housing {i + 1} takes the core a step down.");
+                    yield return WaitRealUntil(() => System.Linq.Enumerable.All(anchors[i].Drops, t => t.GlassBroken), 5f);
+                    foreach (TankExperiment tank in anchors[i].Drops)
+                    {
+                        Vector3 from = hung[tank];
+                        Assert.IsTrue(tank.GlassBroken, $"'{tank.name}' lands and its glass breaks.");
+                        Assert.Less(tank.Tank.position.y, from.y - 5f, $"'{tank.name}' fell from {from} to {tank.Tank.position}.");
+                        Assert.AreEqual(from.x, tank.Tank.position.x, 0.6f, "It falls straight down.");
+                        float floor = FloorUnder(tank.Tank, out string floorName);
+                        Assert.AreEqual(floor, BottomOf(tank.Tank), 0.08f, $"'{tank.name}' rests on '{floorName}', not in it or above it.");
+                    }
+
                     Assert.AreEqual(AccessDoor.DoorState.Closed, door.State, "The way on stays sealed until the last housing.");
-                    yield return WaitReal(0.8f);
-                    Assert.Less(core.MachineDrive, lastDrive - 0.1f, $"The machine slows after housing {i + 1}.");
                     Assert.IsFalse(core.LightsOut, $"The core's lights stay on after housing {i + 1}.");
                     Assert.IsTrue(anchors.TrueForAll(a => a.IsLit), $"Every housing stays lit after housing {i + 1}.");
-                    lastDrive = core.MachineDrive;
+                    Assert.Greater(core.WheelDrive, lastWheels + 0.8f, $"The wheels race faster after housing {i + 1}: {core.WheelDrive:F2} times.");
+                    Assert.AreEqual(1f, core.MachineDrive, 0.01f, "The rest of the machine keeps going.");
+                    lastWheels = core.WheelDrive;
                 }
             }
 
             CharacterFacing facing = player.GetComponentInChildren<CharacterFacing>();
-            yield return WaitRealUntil(() => core.Stage != "Running", 2f);
+            yield return WaitRealUntil(() => core.Stage != "Running" && !core.Stage.StartsWith("Step"), 2f);
             Assert.IsTrue(FacilityUI.Current.IsCutscene && GameplayHold.Active, "Control is held while the core goes down.");
             Assert.IsFalse(eye.IsPowered, "The Core Eye goes dark with it.");
-            yield return WaitRealUntil(() => core.LightsOut, 3f);
-            Assert.IsTrue(core.LightsOut, "After the last housing, all of the core's lights go out.");
-            Assert.IsTrue(anchors.TrueForAll(a => !a.IsLit), "The housings' lights go out together with them.");
+            yield return WaitRealUntil(() => core.WheelsDown && core.LandedCount == core.FallenCount, 8f);
+            Assert.IsTrue(core.WheelsDown, "Both wheels break off.");
+            Assert.AreEqual(8, core.FallenCount, "Six tanks and two wheels have fallen.");
+            Assert.AreEqual(core.FallenCount, core.LandedCount, "Everything that fell has landed.");
+
+            // One light at a time, never all at once.
+            var goneAt = new List<float>();
+            int seen = core.LightsGone;
+            yield return WaitRealUntil(() =>
+            {
+                if (core.LightsGone > seen)
+                {
+                    seen = core.LightsGone;
+                    goneAt.Add(Time.realtimeSinceStartup);
+                }
+
+                return core.LightsOut;
+            }, 12f);
+            Assert.IsTrue(core.LightsOut, "After the last housing the lights go out.");
+            Assert.GreaterOrEqual(goneAt.Count, 8, $"The lights go one by one: {goneAt.Count} steps.");
+            Assert.Greater(goneAt[goneAt.Count - 1] - goneAt[0], 2f, "Spread over seconds, not all at once.");
+            Assert.IsTrue(anchors.TrueForAll(a => !a.IsLit), "The housings' lights are out too.");
             yield return WaitRealUntil(() => core.Stage == "Emergency", 10f);
             yield return WaitReal(0.5f);
             Assert.AreEqual("Emergency", core.Stage, "The shutdown ends on the emergency lights.");
@@ -5465,6 +5663,170 @@ namespace TheSpaceBetween.Tests
             {
                 Assert.IsTrue(shutter.IsOpen, $"'{shutter.name}' rises open again.");
                 Assert.IsTrue(shutter.Anchor.Anchor.CanSwap, $"'{shutter.name}' unlocks its housing.");
+            }
+        }
+
+        // Arriving from the Annex: the gate opens first, the protagonist walks through it on their own feet (the real
+        // controller, so the footsteps are heard), the gate closes only once their back is clear of it, then control.
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level06_ArrivingFromTheAnnex_TheGateOpensFirst_TheyWalkThrough_ItClosesOnlyBehindThem_WithFootsteps()
+        {
+            yield return Load(Level06);
+            WalkIn first = Object.FindAnyObjectByType<WalkIn>(FindObjectsInactive.Include);
+            FacilityUI.Current.LoadScene(Level06, string.Empty, 0);
+            WalkIn walkIn = null;
+            yield return WaitRealUntil(() => (walkIn = Object.FindAnyObjectByType<WalkIn>(FindObjectsInactive.Include)) != null && walkIn != first, 15f);
+            Assert.IsTrue(walkIn != null && walkIn != first, "The Central Core loads again at its first room.");
+            yield return null;
+            Gather();
+            AccessDoor door = walkIn.DoorBehind;
+            Assert.NotNull(door, "The walk in has its gate.");
+            PlayerSounds sounds = player.GetComponentInChildren<PlayerSounds>();
+            CharacterController body = player.GetComponent<CharacterController>();
+            Collider doorCollider = door.GetComponentInChildren<Collider>();
+            yield return WaitRealUntil(() => walkIn.Played && FacilityUI.Current.IsCutscene, 10f);
+            Assert.IsTrue(walkIn.Played && FacilityUI.Current.IsCutscene, $"Arriving at the start plays the walk in. Stage {walkIn.Stage}");
+            yield return WaitRealUntil(() => walkIn.Stage == "Door Opening" || walkIn.Stage == "Walking In", 10f);
+            Assert.AreEqual("Door Opening", walkIn.Stage, "Placed behind the loading screen, they wait for the gate to open.");
+            Assert.AreNotEqual(AccessDoor.DoorState.Open, door.State, "The gate is still shut when the walk in begins.");
+
+            float startX = X;
+            bool movedBeforeOpen = false, sawOpen = false, closedEarly = false;
+            float biggestJump = 0f, lastX = X, clearanceAtClose = float.NaN;
+            int stepsBefore = sounds.StepsPlayed;
+            AccessDoor.DoorState lastState = door.State;
+            yield return WaitRealUntil(() =>
+            {
+                float x = X;
+                biggestJump = Mathf.Max(biggestJump, Mathf.Abs(x - lastX));
+                lastX = x;
+                if (!sawOpen && Mathf.Abs(x - startX) > 0.2f)
+                {
+                    movedBeforeOpen = true;
+                }
+
+                if (door.State == AccessDoor.DoorState.Open)
+                {
+                    sawOpen = true;
+                }
+
+                if (sawOpen && lastState == AccessDoor.DoorState.Open && door.State == AccessDoor.DoorState.Closing)
+                {
+                    clearanceAtClose = body.bounds.min.x - doorCollider.bounds.max.x;
+                    closedEarly = clearanceAtClose < 0f;
+                }
+
+                lastState = door.State;
+                return walkIn.Finished;
+            }, 25f);
+            Assert.IsTrue(walkIn.Finished, $"The walk in ends. Stage {walkIn.Stage}");
+            Debug.Log($"[L06 gate] start x {startX:F2}, clearance when it began to close {clearanceAtClose:F2} m, biggest frame step {biggestJump:F3} m, steps {sounds.StepsPlayed - stepsBefore}");
+            Assert.IsTrue(sawOpen, "The gate opens.");
+            Assert.IsFalse(movedBeforeOpen, "The protagonist waits for the gate to open before walking.");
+            Assert.IsFalse(float.IsNaN(clearanceAtClose), "The gate closes behind them during the cutscene.");
+            Assert.IsFalse(closedEarly, $"The gate starts closing only once they are fully through ({clearanceAtClose:F2} m clear).");
+            Assert.Less(biggestJump, 0.5f, "No teleport: the walk is continuous.");
+            Assert.AreEqual(AccessDoor.DoorState.Closed, door.State, "The gate is shut when control comes back.");
+            Assert.Greater(sounds.StepsPlayed - stepsBefore, 3, "Footsteps are heard during the walk in.");
+            Assert.IsTrue(player.enabled && !player.ControlLocked && !FacilityUI.Current.IsCutscene, "Control is back.");
+
+            // Standing still: silence. Walking: footsteps, at a walking rhythm (no doubles).
+            yield return WaitReal(0.6f);
+            int standing = sounds.StepsPlayed;
+            yield return WaitReal(1.5f);
+            Assert.AreEqual(standing, sounds.StepsPlayed, "No footsteps while standing still.");
+            float from = X;
+            Press(keyboard.dKey);
+            yield return WaitReal(2f);
+            yield return ReleaseAll();
+            int walked = sounds.StepsPlayed - standing;
+            float metres = Mathf.Abs(X - from);
+            Debug.Log($"[L06 gate] after control: {walked} steps over {metres:F2} m");
+            Assert.Greater(walked, 2, "Walking with control plays footsteps.");
+            Assert.Less(walked / Mathf.Max(metres, 0.1f), 2.2f, "One step per footfall, never doubled.");
+        }
+
+        // Being seen by the Core Eye must never cost the swap: after CONTAINED and the restart, every housing can be swapped
+        // out exactly as before, with the same rules (shutters, line of sight, range) as a run that was never seen.
+        [UnityTest, Timeout(180000)]
+        public IEnumerator Level06_AfterBeingDetected_AndContained_SwappingWorksAgain_WithTheSameRules()
+        {
+            yield return Load(Level06);
+            ShowAllRooms();
+            CoreFlashback memory = Object.FindAnyObjectByType<CoreFlashback>(FindObjectsInactive.Include);
+            SecurityCamera eye = Object.FindAnyObjectByType<SecurityCamera>(FindObjectsInactive.Include);
+            List<CoreAnchor> anchors = SortedByX<CoreAnchor>();
+            List<CradleShutter> shutters = SortedByX<CradleShutter>();
+            yield return SkipTheCoreMemory(memory);
+            Assert.IsTrue(ability.enabled, "The swap works before anything is seen.");
+
+            // Seen in the open, twice in a row, so a second detection straight after a restart is covered too.
+            for (int round = 1; round <= 2; round++)
+            {
+                Teleport(CoreInTheOpen);
+                yield return WaitRealUntil(() => eye.IsAlarmed, 13f);
+                Assert.IsTrue(eye.IsAlarmed, $"Round {round}: in the open, the sweep finds the player.");
+                yield return WaitReal(0.5f);
+                Assert.IsFalse(anchors[0].Anchor.CanSwap, $"Round {round}: while the alarm runs, the shut cradles lock the housings.");
+                yield return WaitUntilContained("The Core Eye");
+                yield return WaitRealUntil(() => ability.enabled, 3f);
+                Debug.Log($"[L06 swap after detection] round {round}: swap enabled {ability.enabled}, alarmed {eye.IsAlarmed}, shutters open {shutters.TrueForAll(sh => sh.IsOpen)}, cutscene {FacilityUI.Current.IsCutscene}, hold {GameplayHold.Active}");
+                Assert.IsTrue(ability.enabled, $"Round {round}: with control back, the swap is back too.");
+                Assert.IsFalse(GameplayHold.Active, $"Round {round}: nothing holds the player.");
+            }
+
+            // Where the first two cradles' tanks hang (on their swaying pivots), to see the restart put them back.
+            var tankRest = new Dictionary<TankExperiment, (Transform parent, Vector3 local)>();
+            for (int i = 0; i < 2; i++)
+            {
+                foreach (TankExperiment drop in anchors[i].Drops)
+                {
+                    tankRest[drop] = (drop.Tank.parent, drop.Tank.localPosition);
+                }
+            }
+
+            // The same rules as ever: under cover until the Eye has passed, then each housing from where it is reached.
+            Vector3[] standAt = { CoreStandA, CoreStandB, CoreStandC };
+            Vector3[] hideAt = { CoreHideLow, CoreHideLow, CoreHideHigh };
+            for (int i = 0; i < 2; i++)
+            {
+                Teleport(hideAt[i]);
+                yield return WaitForTheEyeToPass(eye, standAt[i]);
+                yield return WaitRealUntil(() => !eye.IsAlarmed && shutters[i].IsOpen, 5f);
+                Teleport(standAt[i]);
+                yield return WaitReal(0.4f);
+                Assert.IsTrue(shutters[i].IsOpen && anchors[i].Anchor.CanSwap, $"Housing {i + 1} can be swapped once the Eye looks away.");
+                yield return SwapWith(anchors[i].Anchor);
+                Debug.Log($"[L06 swap after detection] housing {i + 1}: {ability.LastResult}, released {anchors[i].Released}, target status {ability.TargetStatus}");
+                Assert.AreEqual(SwapRejection.None, ability.LastResult, $"After being contained, housing {i + 1} swaps. At {player.transform.position}");
+                yield return WaitReal(0.2f);
+                Assert.IsTrue(anchors[i].Released, $"Housing {i + 1} leaves its cradle.");
+            }
+
+            // The rules are not loosened: a shut cradle still refuses.
+            Teleport(CoreInTheOpen);
+            yield return WaitRealUntil(() => eye.IsAlarmed, 13f);
+            yield return WaitReal(0.5f);
+            Assert.IsFalse(anchors[2].Anchor.CanSwap, "A shut cradle still locks its housing.");
+
+            // Being caught restarts the chamber: the two housings, their lights and wires and the four fallen tanks go back.
+            yield return WaitUntilContained("The Core Eye");
+            yield return WaitReal(0.3f);
+            var wireBlock = new MaterialPropertyBlock();
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.IsFalse(anchors[i].Released, $"After the restart, housing {i + 1} is back in its cradle.");
+                Color pad = anchors[i].ShownColor;
+                Assert.Greater(pad.r, pad.g, $"After the restart, cradle {i + 1}'s light is amber again: {pad}.");
+                anchors[i].Wire.GetPropertyBlock(wireBlock);
+                Color wire = wireBlock.GetColor("_BaseColor");
+                Assert.Greater(wire.r, wire.g, $"After the restart, cradle {i + 1}'s wire is amber again: {wire}.");
+                foreach (TankExperiment drop in anchors[i].Drops)
+                {
+                    Assert.IsFalse(drop.IsBroken || drop.GlassBroken, $"After the restart, {drop.name}'s tank is whole and hanging again.");
+                    Assert.AreEqual(tankRest[drop].parent, drop.Tank.parent, $"After the restart, {drop.name}'s tank hangs from its pivot again.");
+                    Assert.Less(Vector3.Distance(drop.Tank.localPosition, tankRest[drop].local), 0.01f, $"After the restart, {drop.name}'s tank is back where it hung.");
+                }
             }
         }
 
@@ -7217,7 +7579,9 @@ namespace TheSpaceBetween.Tests
                 }
                 else if (next[i] == Level06)
                 {
-                    Assert.IsNull(then, "The Central Core has no music.");
+                    // Since 21 Dec the Central Core has its own quiet music.
+                    Assert.NotNull(then, "The Central Core's own quiet music starts on arrival.");
+                    Assert.AreEqual("MUS_L06_Core_Loop", then.GetComponent<AudioSource>().clip.name, "The Central Core: its own track.");
                 }
             }
         }
@@ -7248,7 +7612,7 @@ namespace TheSpaceBetween.Tests
 
         //==================== LEVEL 8: THE FINAL REVEAL =====================
         [UnityTest, Timeout(180000)]
-        public IEnumerator Level08_FinalReveal_TheFootingGivesWay_AHandCatchesTheirs_InSilence_ThenTheTitleAlone_ThenTheMainMenu()
+        public IEnumerator Level08_FinalReveal_TheyWalkToTheEndThemselves_TheFootingGivesWayWithoutAPause_AHandCatchesTheirs_InSilence_ThenTheTitleAlone_ThenTheMainMenu()
         {
             yield return Load(Level08);
             GameObject reveal = FindNamed("Final Reveal (L08: the fall, the hand, the title)");
@@ -7287,7 +7651,15 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual(UnityEngine.Playables.PlayState.Playing, director.state, $"Walking on starts the Final Reveal. At {player.transform.position}");
             Assert.That(130f - takenAt, Is.InRange(8f, 13f), $"Control is taken about ten metres before the edge: at x {takenAt:F1}.");
             Assert.IsTrue(ui.IsCutscene, "As a cutscene.");
-            Assert.IsFalse(player.gameObject.activeInHierarchy, "The stand-in takes over the walk.");
+            Assert.IsTrue(player.gameObject.activeInHierarchy && player.enabled, "The protagonist walks on themselves: no stand-in for the walk.");
+            Assert.IsFalse(stand.activeInHierarchy, "The stand-in waits, hidden.");
+            string savedScene = GameProgress.Scene;
+            int savedRoom = GameProgress.Room;
+            PlayerSounds steps = player.GetComponentInChildren<PlayerSounds>();
+            int stepsAtTakeover = steps.StepsPlayed;
+            float footingAt = -1f, standInAt = -1f, hiddenAt = -1f, lastMovedAt = -1f, xAtFooting = 0f, slowest = float.MaxValue;
+            float lastX = X, windowStart = 0f, windowX = X;
+            bool failed = false;
 
             var cameras = new List<string>();
             bool handEarly = false;
@@ -7310,6 +7682,44 @@ namespace TheSpaceBetween.Tests
 
                 handEarly |= t < 10.95 && hand.activeInHierarchy;
                 fell |= t > 7.0 && walkwayEnd.position.y < -1f;
+                failed |= ui.IsReturning || ui.MessageText == "CONTAINED";
+
+                // The walk: the real protagonist, never standing still before the footing goes.
+                if (player.gameObject.activeInHierarchy)
+                {
+                    if (X - lastX > 0.002f)
+                    {
+                        lastMovedAt = (float)t;
+                    }
+
+                    lastX = X;
+                    if (footingAt < 0f && t - windowStart >= 0.5f)
+                    {
+                        if (t > 0.6)
+                        {
+                            slowest = Mathf.Min(slowest, (X - windowX) / (float)(t - windowStart));
+                        }
+
+                        windowStart = (float)t;
+                        windowX = X;
+                    }
+                }
+                else if (hiddenAt < 0f)
+                {
+                    hiddenAt = (float)t;
+                }
+
+                if (footingAt < 0f && (walkwayEnd.position.y < -0.01f || Mathf.Abs(Mathf.DeltaAngle(0f, walkwayEnd.eulerAngles.z)) > 0.3f))
+                {
+                    footingAt = (float)t;
+                    xAtFooting = X;
+                }
+
+                if (standInAt < 0f && stand.activeInHierarchy)
+                {
+                    standInAt = (float)t;
+                }
+
                 windAfterCatch |= t > 11.05 && wind.isActiveAndEnabled && wind.isPlaying;
 
                 // What the listener actually outputs: Timeline starts an audio clip's source a moment early, on the audio
@@ -7346,6 +7756,19 @@ namespace TheSpaceBetween.Tests
 
                 return t >= 15.4;
             }, 25f);
+
+            Debug.Log($"[L08 reveal] taken at x {takenAt:F2}; slowest walk {slowest:F2} m/s; last moved {lastMovedAt:F2} s; footing goes {footingAt:F2} s at x {xAtFooting:F2}; stand-in {standInAt:F2} s; hidden {hiddenAt:F2} s; steps {steps.StepsPlayed - stepsAtTakeover}");
+            Assert.Greater(slowest, 1.2f, $"They walk on at a steady pace, without stopping: slowest {slowest:F2} m/s.");
+            Assert.Less(slowest, 2.2f, $"A walk, not a run: {slowest:F2} m/s.");
+            Assert.Greater(steps.StepsPlayed - stepsAtTakeover, 4, "Their own footsteps are heard on the walk to the end.");
+            Assert.That(xAtFooting, Is.InRange(124.8f, 129.5f), "The footing goes while they stand on the last section.");
+            Assert.GreaterOrEqual(lastMovedAt, footingAt - 0.05f, $"No pause at the edge: still walking when the footing goes (last moved {lastMovedAt:F2} s, footing {footingAt:F2} s).");
+            Assert.GreaterOrEqual(standInAt, footingAt, "The stand-in appears only once the footing has gone.");
+            Assert.AreEqual(standInAt, hiddenAt, 0.05f, "The stand-in takes over on the same frame the protagonist is hidden, at the cut.");
+            Assert.Less(standInAt - footingAt, 0.5f, $"The cut comes straight after the footing goes: {standInAt - footingAt:F2} s.");
+            Assert.IsFalse(failed, "Falling here is the ending, not a failure: no restart, no CONTAINED.");
+            Assert.AreEqual(savedScene, GameProgress.Scene, "No checkpoint is recorded during the fall.");
+            Assert.AreEqual(savedRoom, GameProgress.Room, "The saved room is still the walkway.");
 
             string order = string.Join(" > ", cameras);
             Assert.That(cameras, Is.SupersetOf(new[] { "CM Edge (the walk to the end)", "CM Fall (follows them down)", "CM Hands (the close-up, a slow push in)" }), $"The edge, the fall, the hands: {order}");
@@ -7385,6 +7808,56 @@ namespace TheSpaceBetween.Tests
             Assert.That(stages, Has.No.Member("End"), $"No END line. {seen}");
             Assert.That(stages, Has.No.Member("Credits"), $"No credits. {seen}");
             Assert.AreEqual(menu, SceneManager.GetActiveScene().name, "Then the main menu.");
+        }
+
+        // The checkpoint of the last level: the walkway, from its start. It is saved on the walkway, never during the
+        // fall, with no message, and both Restart and Continue put the protagonist back at the start of the walkway.
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level08_Checkpoint_IsTheWalkwayStart_NotSavedDuringTheFall_RestartAndContinueReturnThere()
+        {
+            GameProgress.Clear();
+            yield return Load(Level08);
+            FacilityUI ui = FacilityUI.Current;
+            RoomReset walkway = RoomReset.FindContaining(new Vector3(60f, 1f, 0f));
+            Assert.NotNull(walkway, "The walkway is a section of its own.");
+            TeleportToFeet(new Vector3(60f, 0f, 0f));
+            yield return WaitReal(0.5f);
+            Assert.AreEqual(Level08, GameProgress.Scene, "On the walkway, the progress is saved.");
+            int room = GameProgress.Room;
+            Assert.IsTrue(walkway.PlayerInside, "Standing on the walkway.");
+            Assert.IsTrue(string.IsNullOrEmpty(ui.MessageText) || ui.MessageText.Trim().Length == 0, $"Saving shows nothing on screen: '{ui.MessageText}'.");
+
+            // Restart from the walkway: back at its start.
+            ui.RestartCheckpoint();
+            yield return WaitRealUntil(() => !ui.IsReturning && player.enabled && !player.ControlLocked && player.IsGrounded, 8f);
+            float restartX = X;
+            Debug.Log($"[L08 checkpoint] restart puts the protagonist at {player.transform.position}");
+            Assert.That(restartX, Is.InRange(21.5f, 25f), $"Restart returns to the start of the walkway: x {restartX:F2}.");
+
+            // The fall saves nothing.
+            Teleport(new Vector3(114f, 1.0f, 0f));
+            yield return WaitReal(0.4f);
+            Press(keyboard.dKey);
+            var director = FindNamed("Final Reveal (L08: the fall, the hand, the title)").GetComponent<UnityEngine.Playables.PlayableDirector>();
+            yield return WaitRealUntil(() => director.state == UnityEngine.Playables.PlayState.Playing, 8f);
+            yield return ReleaseAll();
+            yield return WaitRealUntil(() => director.time > 9.0, 14f);
+            Assert.AreEqual(Level08, GameProgress.Scene, "During the fall, the save is unchanged.");
+            Assert.AreEqual(room, GameProgress.Room, "Still the walkway.");
+
+            // Continue (as from the main menu after quitting here): the start of the walkway again.
+            ui.ContinueGame();
+            PlaceholderPlayerController before = player;
+            yield return WaitRealUntil(() => { var p = Object.FindAnyObjectByType<PlaceholderPlayerController>(); return p != null && p != before; }, 15f);
+            yield return null;
+            Gather();
+            ui = FacilityUI.Current;
+            yield return WaitRealUntil(() => !ui.IsArriving && player.enabled && player.IsGrounded, 10f);
+            yield return WaitForTheWalkIn();
+            Debug.Log($"[L08 checkpoint] continue puts the protagonist at {player.transform.position}");
+            Assert.AreEqual(Level08, SceneManager.GetActiveScene().name, "Continue loads the last level.");
+            Assert.That(X, Is.InRange(21.5f, 25f), $"Continue returns to the start of the walkway: x {X:F2}.");
+            Assert.IsTrue(player.gameObject.activeInHierarchy && !FacilityUI.Current.IsCutscene, "With control, ready to walk again.");
         }
     }
 }
