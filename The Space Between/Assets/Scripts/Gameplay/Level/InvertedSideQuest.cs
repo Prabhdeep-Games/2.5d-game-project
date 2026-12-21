@@ -17,7 +17,7 @@ namespace TheSpaceBetween
     /// route closes it for good. Restarting the shaft closes it until the crate is swapped again.
     ///
     /// Falling in the area is the usual "position lost" return, to the start of the area (its own Room Reset): it has no
-    /// checkpoints. The way back is shown on arrival, and again from the third fall on, until the player leaves. Only the
+    /// checkpoints. The way back is shown on arrival and after every fall, and from the third fall on it stays. Only the
     /// player's gravity is turned over, never the project's physics; the area's crates carry their own upward pull.
     ///
     /// Keep this object outside the rooms that Room Activation switches. The area may stay on in the saved scene, like the rooms:
@@ -94,10 +94,10 @@ namespace TheSpaceBetween
         [Tooltip("How far the camera moves in during the turn, in units.")]
         [SerializeField, Min(0f)] private float moveIn = 14f;
 
-        [Tooltip("Seconds the way back is shown for after arriving.")]
+        [Tooltip("Seconds the way back is shown for after arriving, and after a fall.")]
         [SerializeField, Min(0f)] private float hintSeconds = 7f;
 
-        [Tooltip("After this many falls in one visit, the way back is shown again and stays.")]
+        [Tooltip("After this many falls, counted over every visit, the way back is shown and stays.")]
         [SerializeField, Min(1)] private int fallsBeforeLastingHint = 3;
 
         [Tooltip("The name of the Tutorial Guide hint that stays. Every other hint of this object is the one shown on arrival.")]
@@ -135,7 +135,7 @@ namespace TheSpaceBetween
         private CinemachineBrain brain;
         private AudioLowPassFilter muffler;
         private MaterialPropertyBlock block;
-        private float arrivedAt;
+        private float hintFrom;
         private float nextDistantSound;
 
         public Stage CurrentStage => stage;
@@ -143,7 +143,7 @@ namespace TheSpaceBetween
         /// <summary>How far the distortion in the shaft has formed, from 0 (none) to 1 (open).</summary>
         public float Formed => formed;
 
-        /// <summary>How often the player has fallen since they last arrived in the inverted area.</summary>
+        /// <summary>How often the player has fallen in the inverted area, over all their visits to it.</summary>
         public int Falls => falls;
 
         //==================== LIFECYCLE =====================
@@ -292,10 +292,11 @@ namespace TheSpaceBetween
             if (stage == Stage.Inside)
             {
                 falls++;
+                hintFrom = Time.time;
             }
         }
 
-        /// <summary>The way back is shown for a moment after arriving, and from the third fall on it stays.</summary>
+        /// <summary>The way back is shown for a moment after arriving and after each fall, and from the third fall on it stays.</summary>
         public bool IsHintWanted(string hintName)
         {
             if (stage != Stage.Inside)
@@ -303,7 +304,7 @@ namespace TheSpaceBetween
                 return false;
             }
 
-            return hintName == lastingHint ? falls >= fallsBeforeLastingHint : Time.time - arrivedAt < hintSeconds;
+            return hintName == lastingHint ? falls >= fallsBeforeLastingHint : Time.time - hintFrom < hintSeconds;
         }
 
         //==================== PASSING THROUGH =====================
@@ -330,7 +331,6 @@ namespace TheSpaceBetween
             brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.Cut, 0f);
             if (entering)
             {
-                falls = 0;
                 area.SetActive(true);
                 yield return null;
                 player.GravityInverted = true;
@@ -371,7 +371,7 @@ namespace TheSpaceBetween
                 yield return null;
             }
 
-            arrivedAt = Time.time;
+            hintFrom = Time.time;
             nextDistantSound = Time.time + distantWait.x;
             ui?.SetCutscene(false);
         }
