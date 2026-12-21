@@ -17,6 +17,9 @@ namespace TheSpaceBetween
     /// Also the end of Sector Pursuit: there the empty frame is when the security drones come up the route the
     /// protagonist escaped through (the Empty Frame event).
     ///
+    /// Should something block the way, such as a door that has not opened, the ending goes on after a moment instead of
+    /// waiting for ever.
+    ///
     /// It plays once and cannot be interrupted: the Facility UI treats it as a cutscene (no pause, no restart). It moves the
     /// player the way the drone cutscene does, with the player controller switched off, so the controller is unchanged.
     /// Real time throughout.
@@ -24,6 +27,9 @@ namespace TheSpaceBetween
     [RequireComponent(typeof(BoxCollider))]
     public sealed class ScriptedRun : MonoBehaviour
     {
+        private const float BlockedSeconds = 4f;    // Real seconds without getting any further before the ending goes on.
+        private const float BlockedStep = 0.05f;
+
         //==================== CAST =====================
         [Header("Cast")]
         [Tooltip("The player. Empty means the object with a PlaceholderPlayerController.")]
@@ -247,8 +253,21 @@ namespace TheSpaceBetween
             bool stopped = false;
             bool emptied = false;
             float emptyFrom = 0f;
+            float furthest = player.transform.position.x;
+            float furthestAt = began;
             while (player.transform.position.x < endX)
             {
+                if (player.transform.position.x > furthest + BlockedStep)
+                {
+                    furthest = player.transform.position.x;
+                    furthestAt = Time.unscaledTime;
+                }
+                else if (Time.unscaledTime - furthestAt > BlockedSeconds)
+                {
+                    Debug.LogWarning($"[{nameof(ScriptedRun)}] '{name}': something blocks the way at {player.transform.position}, so the ending goes on.", this);
+                    break;
+                }
+
                 // Out of view early, with the camera settled: the empty hold starts now, and the run carries on unseen until
                 // the hold is over.
                 if (emptyWhenOutOfView && stopped && !emptied && CameraSettled() && OutOfView())
