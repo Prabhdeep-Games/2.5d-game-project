@@ -11,12 +11,18 @@ namespace TheSpaceBetween
     /// Both sources need an AudioChannel set to Music, so the Music slider in Settings changes them. Their Base Volume
     /// is the full volume the fades rise to. Fades run in real time, so slow motion doesn't stretch them. While an
     /// intercom announcement is talking, the music dips to Duck To and comes back after.
+    ///
+    /// After names the music this one takes over from: Play fades that one out first and starts when it has gone quiet,
+    /// so two tracks are never heard together.
     /// </summary>
     [RequireComponent(typeof(AudioSource), typeof(AudioChannel))]
     public sealed class LevelMusic : MonoBehaviour
     {
         [Tooltip("Plays once before the loop. Optional: another object with an AudioSource and an AudioChannel (Music).")]
         [SerializeField] private AudioChannel intro;
+
+        [Tooltip("The music this one takes over from. Optional: Play fades it out first, and this one starts when it is silent.")]
+        [SerializeField] private LevelMusic after;
 
         [Tooltip("Real seconds the music takes to rise to full volume.")]
         [SerializeField, Min(0f)] private float fadeInSeconds = 0.4f;
@@ -45,6 +51,9 @@ namespace TheSpaceBetween
         public string State => state;
 
         public bool IsPlaying => playing;
+
+        /// <summary>Whether any of it can be heard, including while it fades out.</summary>
+        public bool IsAudible => level > 0f;
 
         private AudioChannel Loop => loop != null ? loop : loop = GetComponent<AudioChannel>();
 
@@ -85,6 +94,30 @@ namespace TheSpaceBetween
             }
 
             playing = true;
+            if (after != null && after.IsAudible)
+            {
+                after.Stop();
+                state = "Waiting For The Last Track";
+                fade = StartCoroutine(BeginWhenQuiet());
+                return;
+            }
+
+            Begin();
+        }
+
+        private IEnumerator BeginWhenQuiet()
+        {
+            while (after.IsAudible)
+            {
+                yield return null;
+            }
+
+            fade = null;
+            Begin();
+        }
+
+        private void Begin()
+        {
             AudioSource loopSource = Loop.Source;
             if (intro != null && intro.Source.clip != null)
             {
