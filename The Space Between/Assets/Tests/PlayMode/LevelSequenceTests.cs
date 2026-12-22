@@ -39,7 +39,7 @@ namespace TheSpaceBetween.Tests
             (LevelGallery, LevelAnnex, "ACCESSING SECTOR", false),
             (LevelAnnex, Level06, "ACCESSING SECTOR", false),
             (Level06, Level07, "", false),
-            (Level07, Level08, "", true),
+            (Level07, Level08, "", false),   // Dark since 21 Dec: it is night outside Level 7's door and in Level 8.
         };
         private static readonly string[] ProgressKeys =
         {
@@ -721,8 +721,61 @@ namespace TheSpaceBetween.Tests
             Assert.IsTrue(backdrop.Finished, "The backdrop stops at the platform.");
             Assert.Greater(backdrop.Recycled, 0, "Sections were moved up as the camera climbed.");
             Assert.AreEqual(0, ascent.Falls);
+            for (int n = 1; n <= 4; n++)
+            {
+                Assert.AreEqual(0, ClimbSpikes(n).Hits, $"The wall jump at obstruction {n} clears its spikes.");
+            }
+
             Assert.GreaterOrEqual(ascent.ExitY, 100f, "A long climb: the platform is over 100 m up.");
             Debug.Log($"[Sector Pursuit] climb: {Time.realtimeSinceStartup - contactAt:F1} s from the first contact to the platform, slow motion {slowSeconds:F2} s, camera pulse {closest:F1} to {furthest:F1}, drone glimpsed {droneSeen}, sections recycled {backdrop.Recycled}.");
+        }
+
+        // The spikes on the climb's nth obstruction. Odd ones are on Wall A (the first wall), even ones on Wall B.
+        private static TraversalHazard ClimbSpikes(int n)
+        {
+            return FindNamed($"Wall Run Spikes {n} (on Wall {(n % 2 == 0 ? "B" : "A")})").GetComponentInChildren<TraversalHazard>(true);
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator SectorPursuit_RunningOnIntoTheSpikes_StartsTheClimbAgain_WithItsSlowMotion()
+        {
+            yield return Load(Level01);
+            yield return WaitForTheGate();
+            WallRunAscent ascent = Object.FindAnyObjectByType<WallRunAscent>(FindObjectsInactive.Include);
+            RoomReset shaft = ResetOf("Room 3 Vertical Escape (assembled)");
+            for (int n = 1; n <= 4; n++)
+            {
+                Assert.AreSame(shaft, ClimbSpikes(n).Room, $"Spikes {n} send the player back to the start of the climb.");
+            }
+
+            TeleportToFeet(Marker("Recovery Start"));
+            yield return WaitReal(0.5f);
+            foreach (SecurityDrone drone in Drones())
+            {
+                drone.PlaceBehindPlayer(12f);
+            }
+
+            // Missing the first wall jump: the run goes on up the wall, into the spikes.
+            yield return HoldRun();
+            yield return WaitRealUntil(() => ClimbSpikes(1).Hits > 0, 20f);
+            float touchedAt = player.transform.position.y;
+            yield return ReleaseAll();
+            Assert.Greater(ClimbSpikes(1).Hits, 0, $"Running on up the wall touches the spikes. At {player.transform.position}, {ascent.State}");
+            Assert.Greater(touchedAt, 19f, "Up at the obstruction, not at the foot of the wall.");
+            yield return WaitForTheReturnTo(shaft, 8f, " after the spikes");
+            yield return WaitRealUntil(() => !FacilityUI.Current.IsReturning, 8f);
+            Assert.AreEqual(1f, Time.timeScale, 0.001f, "Normal time after the restart.");
+            Assert.AreEqual(0, ascent.Falls, "One restart, not a restart and a fall.");
+            foreach (SecurityDrone drone in Drones())
+            {
+                drone.PlaceBehindPlayer(12f);
+            }
+
+            // The next attempt has its slow motion again.
+            yield return HoldRun();
+            yield return WaitRealUntil(() => player.IsWallRunning && Time.timeScale > 0f && Time.timeScale < 0.6f, 12f);
+            Assert.IsTrue(player.IsWallRunning && Time.timeScale < 0.6f, $"The next first contact is slowed again. At {player.transform.position}, time {Time.timeScale}, {ascent.State}");
+            yield return ReleaseAll();
         }
 
         [UnityTest, Timeout(90000)]
@@ -1696,7 +1749,7 @@ namespace TheSpaceBetween.Tests
                 {
                     Assert.AreEqual(link.next, exit.NextScene, $"{link.scene} leads to the next level.");
                     Assert.AreEqual(link.message, exit.LoadingMessage, $"The loading line after {link.scene}.");
-                    Assert.AreEqual(link.bright, exit.BrightTransition, $"{link.scene}: only the step out into daylight is pale.");
+                    Assert.AreEqual(link.bright, exit.BrightTransition, $"{link.scene}: the loading screen is the usual dark one.");
                 }
                 Assert.Greater(rooms.Length, 2, $"{link.scene} is built from generated rooms.");
             }
@@ -1842,8 +1895,10 @@ namespace TheSpaceBetween.Tests
             yield return Load(Level02);
 
             // Every Room Reset's entry is inside its own room, and the player put there stands on its floor (rooms far from
-            // the player are switched off, so each entry is visited in turn).
+            // the player are switched off, so each entry is visited in turn). The inverted section has checkpoints and a test
+            // of its own.
             var resets = new List<RoomReset>(Object.FindObjectsByType<RoomReset>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+            resets.RemoveAll(r => r.GetComponentInParent<InvertedSideQuest>(true) != null);
             resets.Sort((a, b) => a.transform.Find("Entry Point").position.x.CompareTo(b.transform.Find("Entry Point").position.x));
             Assert.AreEqual(9, resets.Count, "A checkpoint for each of the nine parts.");
             foreach (RoomReset reset in resets)
@@ -1951,12 +2006,14 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest, Timeout(90000)]
-        public IEnumerator Level02_CurvedWall_UpWallA_TheWallJumpToWallB_OntoTheLanding_ThenTheRunningLeapOntoTheNextSection()
+        public IEnumerator Level02_CurvedWall_UpWallA_TheWallJumpClearsTheSpikes_WallB_OntoTheLanding_WhereTheGateAheadIsShut()
         {
             yield return Load(Level02);
             float centre = FindNamed("Wall A (first wall)").transform.position.x;
             float under = BoundsOf("Obstruction (on Wall A)").min.y;
             Bounds landing = BoundsOf("Landing Floor");
+            TraversalHazard spikes = FindNamed("Wall Run Spikes (on Wall A)").GetComponentInChildren<TraversalHazard>(true);
+            Assert.AreSame(ResetOf(Climb), spikes.Room, "The spikes send the player back to the start of the climb.");
             Assert.IsNotNull(FindNamed("Wall B (opposite wall)").GetComponent<CurvedWall>(), "The opposite wall starts from its own curve.");
 
             // Running out of the tunnel into the curved foot of Wall A becomes the climb.
@@ -1985,17 +2042,213 @@ namespace TheSpaceBetween.Tests
             Assert.Greater(player.transform.position.y, landing.max.y - 2f, $"Wall B is run to its top in one go. At {player.transform.position}");
             yield return WaitRealUntil(() => player.IsGrounded, 4f);
             Assert.IsTrue(player.IsGrounded && player.transform.position.y > landing.max.y - 0.3f && X < centre - 2.5f, $"On the landing at the top of Wall B. At {player.transform.position}, {Describe()}");
-            yield return WaitRealUntil(() => X < landing.min.x + 2.5f, 3f);
+            Assert.AreEqual(0, spikes.Hits, "The jump clears the spikes.");
+            yield return WaitRealUntil(() => X < landing.min.x + 3.5f, 3f);
             yield return ReleaseAll();
             yield return WaitReal(0.3f);
 
-            // The final running leap back across, down onto the top of Wall A and the next section.
+            // The way on is shut, and the distortion beside the player opens by itself.
+            AccessDoor gate = FindNamed(SectionGate).GetComponent<AccessDoor>();
+            Assert.AreEqual(AccessDoor.DoorState.Closed, gate.State, "The gate to the next section is shut.");
+            yield return WaitRealUntil(() => Inverted().Formed >= 1f, 4f);
+            Assert.AreEqual(InvertedSideQuest.Stage.Open, Inverted().CurrentStage, "The distortion opens on the landing.");
+            yield return LeapToTheNextSection(centre);
+            Assert.Less(X, gate.GetComponent<Renderer>().bounds.min.x, $"The leap does not get past the shut gate. At {player.transform.position}");
+        }
+
+        [UnityTest, Timeout(60000)]
+        public IEnumerator Level02_CurvedWall_RunningOnIntoTheSpikes_StartsTheClimbAgain()
+        {
+            yield return Load(Level02);
+            float centre = FindNamed("Wall A (first wall)").transform.position.x;
+            GameObject piece = FindNamed("Wall Run Spikes (on Wall A)");
+            TraversalHazard spikes = piece.GetComponentInChildren<TraversalHazard>(true);
+            Bounds seen = piece.GetComponentInChildren<Renderer>(true).bounds;
+            foreach (Renderer part in piece.GetComponentsInChildren<Renderer>(true))
+            {
+                seen.Encapsulate(part.bounds);
+            }
+
+            // What fails the player is a little smaller than what they see, on every side.
+            foreach (BoxCollider box in spikes.GetComponents<BoxCollider>())
+            {
+                Assert.IsTrue(seen.min.x < box.bounds.min.x && seen.min.y < box.bounds.min.y && seen.max.y > box.bounds.max.y, $"The spikes stand out past their hazard. Seen {seen}, hazard {box.bounds}");
+            }
+
+            Teleport(new Vector3(centre - 10f, 1f, 0f));
+            yield return WaitReal(0.5f);
+            yield return HoldRun();
+            yield return WaitRealUntil(() => spikes.Hits > 0, 8f);
+            float touchedAt = player.transform.position.y;
+            yield return ReleaseAll();
+            Assert.Greater(spikes.Hits, 0, $"Running on up the wall touches the spikes. At {player.transform.position}");
+            Assert.Greater(touchedAt, 9f, "Up on the wall, not at its foot.");
+            yield return WaitForTheReturnTo(ResetOf(Climb), 8f, " after the spikes");
+        }
+
+        //==================== L02: THE INVERTED SECTION =====================
+        private const string Climb = "Room 04 Curved Wall (assembled)";
+        private const string SectionGate = "Gate (opens after the inverted section)";
+
+        // The running leap from the landing across the shaft, towards the gate and the next section behind it.
+        private IEnumerator LeapToTheNextSection(float centre)
+        {
             yield return HoldRun();
             yield return WaitRealUntil(() => X >= centre - 3.3f, 3f);
             yield return Tap(keyboard.wKey);
-            yield return WaitRealUntil(() => (player.IsGrounded && X > centre - 2.5f) || player.transform.position.y < 12f, 3f);
+            yield return WaitRealUntil(() => (player.IsGrounded && X > centre - 2.5f) || player.transform.position.y < 16f, 3f);
             yield return ReleaseAll();
-            Assert.IsTrue(player.IsGrounded && X > centre + 3f && player.transform.position.y > landing.max.y - 3f, $"The leap lands on the next section. At {player.transform.position}");
+        }
+
+        private IEnumerator EnterTheSection()
+        {
+            yield return Load(Level02);
+            Teleport(new Vector3(292.4f, BoundsOf("Landing Floor").max.y + 1f, 0f));
+            SnapCameras();
+            yield return WaitRealUntil(() => Inverted().Formed >= 1f, 5f);
+            Assert.AreEqual(InvertedSideQuest.Stage.Open, Inverted().CurrentStage, "Standing on the landing opens the distortion.");
+            yield return WalkIn(null, true);
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator Level02_InvertedSection_TheSlideTheCarrierAndTheLeap_ThenTheGateOpens_AndTheLeapReachesTheNextSection()
+        {
+            yield return EnterTheSection();
+            InvertedSideQuest quest = Inverted();
+            AccessDoor gate = FindNamed(SectionGate).GetComponent<AccessDoor>();
+            StandsInverted("On arrival.");
+            Assert.AreEqual(0f, InvertedHeight, 0.1f, "On the arrival deck.");
+            Assert.AreEqual(239.5f, X, 0.3f, "At the start of the deck.");
+            Assert.Greater(player.Facing.x, 0f, "Facing the way the route goes.");
+            Assert.AreEqual("CM Inverted Camera", ActiveCamera());
+            Assert.IsNull(Object.FindAnyObjectByType<TutorialGuide>(), "No prompts in L02.");
+            float began = Time.realtimeSinceStartup;
+
+            // One run: the gap, then the slide under the hood, which is too low to walk under.
+            yield return HoldRun();
+            yield return WaitRealUntil(() => X >= 246.5f, 4f);
+            yield return Tap(keyboard.wKey);
+            yield return WaitRealUntil(() => X >= 255.4f, 4f);
+            Assert.IsTrue(player.IsGrounded, $"Gap 1 is cleared with room to run on. At {player.transform.position}");
+            yield return Tap(keyboard.sKey);
+            bool slid = false;
+            yield return WaitRealUntil(() => { slid |= player.IsSliding; return X > 261.8f; }, 4f);
+            yield return ReleaseAll();
+            Assert.IsTrue(slid, "The slide starts before the hood.");
+            Assert.Greater(X, 261.5f, $"Under the hood and out the far side. At {player.transform.position}, {Describe()}");
+            yield return WaitReal(0.3f);
+            StandsInverted("After the slide.");
+
+            // The carrier: the player rides across on its underside.
+            MovingPlatform carrier = FindNamed("3 Carrier (rides on its underside)").GetComponent<MovingPlatform>();
+            if (X < 266.5f)
+            {
+                yield return WalkTo(266.5f);
+            }
+
+            yield return WaitRealUntil(() => carrier.Progress < 0.02f, 16f);
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => X >= carrier.transform.position.x - 0.3f, 3f);
+            yield return ReleaseAll();
+            StandsInverted("On the carrier.");
+            yield return WaitRealUntil(() => carrier.Progress > 0.98f, 10f);
+            Assert.Greater(X, 282f, $"Carried across. At {player.transform.position}, carrier {carrier.transform.position}");
+            StandsInverted("Across the span.");
+            yield return WalkTo(288f);
+            StandsInverted("On the far deck.");
+            Assert.AreEqual(2, quest.Checkpoint, "The far deck is the last checkpoint.");
+
+            // The twin of the leap over the shaft, down to where the gate stands open.
+            yield return HoldRun();
+            yield return WaitRealUntil(() => X >= 298f, 4f);
+            yield return Tap(keyboard.wKey);
+            yield return WaitRealUntil(() => (X > 304.6f && player.IsGrounded) || InvertedHeight < -8f, 5f);
+            yield return ReleaseAll();
+            yield return WaitReal(0.35f);
+            StandsInverted("Beyond the gate.");
+            Assert.AreEqual(-2.5f, InvertedHeight, 0.2f, $"The leap lands beyond the gate. At {player.transform.position}");
+            Assert.AreEqual(0, quest.Falls, "Without a fall.");
+            Assert.AreEqual(AccessDoor.DoorState.Closed, gate.State, "The real gate waits for the end of the route.");
+            Debug.Log($"[Inverted section] The route took {Time.realtimeSinceStartup - began:0.0} s.");
+
+            // The way out leads back to the landing, facing the gate as it opens.
+            Press(keyboard.dKey);
+            yield return WaitRealUntil(() => quest.CurrentStage == InvertedSideQuest.Stage.Passing, 4f);
+            yield return ReleaseAll();
+            yield return WaitRealUntil(() => quest.CurrentStage == InvertedSideQuest.Stage.Completed && !player.ControlLocked, 6f);
+            Assert.AreEqual(InvertedSideQuest.Stage.Completed, quest.CurrentStage);
+            Assert.AreEqual(AccessDoor.DoorState.Opening, gate.State, "The gate is still on its way up when the view opens.");
+            OnTheLanding("after the route");
+            Assert.Greater(player.Facing.x, 0f, "Facing the gate.");
+            Vector3 seen = Camera.main.WorldToViewportPoint(new Vector3(301.04f, 22.5f, 0f));
+            Assert.IsTrue(seen.x > 0f && seen.x < 1f && seen.y > 0f && seen.y < 1f, $"The gate is in view. {seen}");
+            yield return WaitRealUntil(() => gate.State == AccessDoor.DoorState.Open, 5f);
+            Assert.AreEqual(AccessDoor.DoorState.Open, gate.State);
+
+            // The leap the shut gate stopped before now reaches the next section.
+            float centre = FindNamed("Wall A (first wall)").transform.position.x;
+            Press(keyboard.aKey);
+            yield return WaitRealUntil(() => X < 289f, 4f);
+            yield return ReleaseAll();
+            yield return WaitReal(0.2f);
+            Assert.AreEqual(InvertedSideQuest.Stage.Completed, quest.CurrentStage, "The distortion has closed for good.");
+            yield return LeapToTheNextSection(centre);
+            Assert.IsTrue(player.IsGrounded && X > centre + 3f && Feet.y > 19f, $"The leap lands on the next section. At {player.transform.position}");
+
+            // Starting the climb again does not shut what has been opened.
+            ResetOf(Climb).ResetRoom();
+            yield return WaitReal(0.5f);
+            Assert.AreEqual(AccessDoor.DoorState.Open, gate.State, "The gate stays open.");
+        }
+
+        private void OnTheLanding(string when)
+        {
+            Assert.IsFalse(player.GravityInverted, $"Gravity is back to normal {when}.");
+            Assert.IsTrue(player.IsGrounded, $"Standing {when}. At {player.transform.position}");
+            Assert.AreEqual(22f, Feet.y, 0.15f, $"On the landing {when}. Feet {Feet}");
+            Assert.AreEqual(292.4f, X, 0.3f, $"At the return point {when}.");
+            Assert.Greater(Vector3.Dot(player.transform.up, Vector3.up), 0.99f, $"The right way up {when}.");
+            Assert.AreEqual("CM Follow Camera", ActiveCamera(), $"The gameplay camera {when}.");
+            Assert.IsFalse(FindNamed("Inverted Area (off until entered)").activeSelf, $"The area is off {when}.");
+        }
+
+        [UnityTest, Timeout(150000)]
+        public IEnumerator Level02_InvertedSection_AFallReturnsToTheLastLanding_AndTheResetKeyLeadsBackToTheLanding_WithTheGateStillShut()
+        {
+            yield return EnterTheSection();
+            InvertedSideQuest quest = Inverted();
+            MovingPlatform carrier = FindNamed("3 Carrier (rides on its underside)").GetComponent<MovingPlatform>();
+            Assert.AreEqual(3, quest.Checkpoints.Count);
+            int fall = 0;
+
+            // Where the player stands, which way they walk off (1 right, -1 left), and where they come back to.
+            foreach (Vector3 ledge in new[] { new Vector3(245.4f, 1f, 239.5f), new Vector3(252.4f, -1f, 252.6f), new Vector3(267f, 1f, 266.2f), new Vector3(296.6f, 1f, 288.5f) })
+            {
+                fall++;
+                yield return StandInverted(ledge.x, 0f);
+                yield return WaitRealUntil(() => carrier.transform.position.x > 277f, 12f);
+                Press(ledge.y > 0f ? keyboard.dKey : keyboard.aKey);
+                yield return WaitRealUntil(() => FacilityUI.Current.IsReturning, 4f);
+                yield return ReleaseAll();
+                Assert.IsTrue(FacilityUI.Current.IsReturning, $"Walking off at x {ledge.x} is a fall. At {player.transform.position}");
+                Assert.Greater(player.transform.position.y, InvertedFloor + 3f, "The fall goes up.");
+                yield return WaitRealUntil(() => !FacilityUI.Current.IsReturning && !player.ControlLocked, 8f);
+                yield return WaitReal(0.4f);
+                StandsInverted($"After fall {fall}.");
+                Assert.AreEqual(ledge.z, X, 0.3f, $"Fall {fall}: back on the last landing reached.");
+                Assert.AreEqual(fall, quest.Falls);
+            }
+
+            // The reset key leads back to the landing. The gate stays shut and the way in open, and a new visit starts at the arrival.
+            yield return Tap(keyboard.rKey);
+            yield return ReleaseAll();
+            yield return WaitRealUntil(() => quest.CurrentStage == InvertedSideQuest.Stage.Open && !player.ControlLocked, 6f);
+            yield return WaitReal(0.4f);
+            OnTheLanding("after the reset key");
+            Assert.AreEqual(AccessDoor.DoorState.Closed, FindNamed(SectionGate).GetComponent<AccessDoor>().State, "Only the end of the route opens the gate.");
+            yield return WalkIn(null, true);
+            Assert.AreEqual(239.5f, X, 0.3f, "A new visit starts at the arrival.");
+            StandsInverted("On the second visit.");
         }
 
         [UnityTest, Timeout(120000)]
@@ -2793,6 +3046,11 @@ namespace TheSpaceBetween.Tests
                 yield return null;
                 foreach (TraversalHazard pit in Object.FindObjectsByType<TraversalHazard>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 {
+                    if (pit.name == "Spikes Hazard")
+                    {
+                        continue; // The spikes on the wall runs: a hazard on a wall, not a pit.
+                    }
+
                     Transform room = pit.transform.parent.parent;
                     string gap = pit.name.Replace(" Pit Hazard", "");
                     Transform found = room.Find("Elements/Pit Fire " + gap);
@@ -3608,10 +3866,10 @@ namespace TheSpaceBetween.Tests
         }
 
         // Walks into the distortion and waits until control is back on the other side. The result is how long control was away.
-        private IEnumerator WalkIn(System.Action<float> result = null)
+        private IEnumerator WalkIn(System.Action<float> result = null, bool left = false)
         {
             InvertedSideQuest quest = Inverted();
-            Press(keyboard.dKey);
+            Press(left ? keyboard.aKey : keyboard.dKey);
             yield return WaitRealUntil(() => quest.CurrentStage == InvertedSideQuest.Stage.Passing, 3f);
             float started = Time.realtimeSinceStartup;
             yield return ReleaseAll();
@@ -3775,7 +4033,8 @@ namespace TheSpaceBetween.Tests
             OutOfReach(two, "Crate 2 cannot be taken from the landing.");
             yield return SwapTaken(one, "Crate 1 from the landing.");
             StandsInverted("Ledge 1.");
-            yield return SwapTaken(two, "Crate 2 from ledge 1.");
+            yield return WalkLeftTo(79.5f);
+            yield return SwapTaken(two, "Crate 2 from ledge 1, a step towards it.");
             StandsInverted("Ledge 2.");
             Assert.AreEqual(14f, InvertedFloor - one.Anchor.y, 0.15f, "Crate 1 rests on the landing the player left.");
 
@@ -3837,6 +4096,8 @@ namespace TheSpaceBetween.Tests
 
             yield return WalkIn();
             yield return WaitReal(0.5f);
+            Assert.AreEqual(153f, X, 0.3f, "A new visit starts at the arrival, wherever the last one got to.");
+            Assert.AreEqual(-1, Inverted().Checkpoint);
             Assert.Less(Vector3.Distance(oneAt, one.transform.position), 0.1f, $"A new visit finds the area's crates at their start. {one.transform.position}");
             yield return Tap(keyboard.wKey);
             yield return WaitReal(0.2f);
@@ -3874,7 +4135,8 @@ namespace TheSpaceBetween.Tests
         {
             yield return OpenTheDistortion();
             yield return WalkIn();
-            foreach (Vector3 gap in new[] { new Vector3(93f, 14f, 88.3f), new Vector3(81.6f, 15.6f, 78.3f), new Vector3(42f, 31.4f, 37.2f) })
+            // The last one is jumped as late as the feet allow: the exit ledge reaches 0.5 m further towards the player since 22 Dec.
+            foreach (Vector3 gap in new[] { new Vector3(93f, 14f, 88.3f), new Vector3(81.6f, 15.6f, 78.3f), new Vector3(42f, 31.4f, 36.8f) })
             {
                 yield return StandInverted(gap.x, gap.y);
                 Press(keyboard.aKey);
@@ -3891,22 +4153,19 @@ namespace TheSpaceBetween.Tests
         }
 
         [UnityTest, Timeout(120000)]
-        public IEnumerator Level04Gallery_InvertedWorld_AFallGoesUp_AndReturnsToTheArrival_RestartFromThePauseMenuGoesBackToTheShaft()
+        public IEnumerator Level04Gallery_InvertedWorld_AFallGoesUp_AndReturnsToTheLastLanding_FromTheThirdPressRAppearsAndStays_AndRestartGoesToTheSameLanding()
         {
             yield return OpenTheDistortion();
             yield return WalkIn();
             Swappable one = InvertedCrate(1);
             yield return WaitReal(0.5f);
             Vector3 oneAt = one.transform.position;
-            TutorialGuide guide = null;
-            foreach (TutorialGuide candidate in Object.FindObjectsByType<TutorialGuide>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
-            {
-                guide = candidate.CurrentHint == "Return" ? candidate : guide;
-            }
-
-            Assert.NotNull(guide, "The way back is shown on arriving.");
+            TutorialGuide guide = FindNamed("Return Prompt").GetComponent<TutorialGuide>();
+            Assert.IsNull(guide.CurrentHint, "Nothing is asked of the player on arriving.");
             int fall = 0;
-            foreach (Vector2 ledge in new[] { new Vector2(143f, 0f), new Vector2(88.8f, 14f), new Vector2(57f, 17.4f), new Vector2(38f, 31.4f) })
+            Assert.AreEqual(4, Inverted().Checkpoints.Count, "Platform 3 and the three landings after it.");
+            // Where the player walks off (x, height), and where they come back to (x): the arrival first, then each landing.
+            foreach (Vector3 ledge in new[] { new Vector3(143f, 0f, 153f), new Vector3(109.8f, 0f, 117.5f), new Vector3(88.8f, 14f, 97f), new Vector3(57f, 17.4f, 65.5f), new Vector3(38f, 31.4f, 44.5f) })
             {
                 fall++;
                 yield return StandInverted(ledge.x, ledge.y);
@@ -3920,29 +4179,53 @@ namespace TheSpaceBetween.Tests
                 yield return WaitRealUntil(() => !FacilityUI.Current.IsReturning && !player.ControlLocked, 8f);
                 yield return WaitReal(0.5f);
                 StandsInverted("After the return.");
-                Assert.AreEqual(153f, X, 0.3f, "At the arrival.");
-                Assert.AreEqual(0f, InvertedHeight, 0.1f);
+                Assert.AreEqual(ledge.z, X, 0.3f, $"Fall {fall}: back on the last landing reached.");
+                Assert.AreEqual(ledge.y, InvertedHeight, 0.1f);
                 Assert.AreEqual(fall, Inverted().Falls);
                 if (fall < 3)
                 {
-                    Assert.AreEqual("Return", guide.CurrentHint, $"Fall {fall}: the way back is shown for a moment.");
-                    Assert.AreEqual("Press R to return", guide.CurrentHintText);
+                    Assert.IsNull(guide.CurrentHint, $"Fall {fall}: not yet.");
+                    Assert.IsNull(guide.CurrentHintText);
                 }
                 else
                 {
-                    yield return WaitRealUntil(() => guide.CurrentHint == "Press To Return", 1f);
                     Assert.AreEqual("Press To Return", guide.CurrentHint, $"Fall {fall}: the way back is shown.");
-                    Assert.AreEqual("Press R to return", guide.CurrentHintText);
+                    Assert.AreEqual("Press R to return", guide.CurrentHintText, "On screen, with its key.");
                     yield return WaitReal(fall == 3 ? 8f : 0.5f);
-                    Assert.AreEqual("Press To Return", guide.CurrentHint, "And it stays.");
+                    Assert.AreEqual("Press R to return", guide.CurrentHintText, "And it stays.");
                 }
             }
 
             Assert.Less(Vector3.Distance(oneAt, one.transform.position), 0.1f, "The crates are at their start.");
 
+            // An earlier landing does not take the way already made back.
+            yield return StandInverted(95f, 14f);
+            Assert.AreEqual(3, Inverted().Checkpoint, "Still the last landing.");
             FacilityUI.Current.RestartCheckpoint();
-            yield return WaitReal(2.5f);
-            Assert.IsFalse(player.GravityInverted, "Restarting the shaft from the pause menu puts the player upright.");
+            yield return WaitRealUntil(() => !FacilityUI.Current.IsReturning && !player.ControlLocked && X < 50f, 4f);
+            yield return WaitReal(0.4f);
+            StandsInverted("Restart Checkpoint stays in the area.");
+            Assert.AreEqual(44.5f, X, 0.3f, "On the last landing.");
+            Assert.AreEqual(fall, Inverted().Falls, "And is not a fall.");
+
+            // The reset key pressed while a fall is still on its way back is not lost.
+            Press(keyboard.aKey);
+            yield return WaitRealUntil(() => FacilityUI.Current.IsReturning, 6f);
+            yield return ReleaseAll();
+            yield return Tap(keyboard.rKey);
+            yield return ReleaseAll();
+            yield return WaitRealUntil(() => Inverted().CurrentStage == InvertedSideQuest.Stage.Open && !player.ControlLocked, 10f);
+            Assert.AreEqual(InvertedSideQuest.Stage.Open, Inverted().CurrentStage, "It leads back as soon as the fall is over.");
+            yield return WaitReal(0.4f);
+            IsBackInTheShaft("after a fall");
+
+            // In the shaft again, the pause menu restarts the shaft. The falls count over every visit, so the prompt is up at once.
+            yield return WalkIn();
+            yield return WaitReal(0.5f);
+            Assert.AreEqual("Press R to return", guide.CurrentHintText, "On the next visit too.");
+            ResetOf(Shaft).ResetRoom();
+            yield return WaitReal(1f);
+            Assert.IsFalse(player.GravityInverted, "Restarting the shaft itself puts the player upright.");
             Assert.AreEqual(140.5f, X, 0.3f, "At the shaft's start.");
             Assert.AreEqual(0f, Feet.y, 0.15f, $"Standing on the lip. {Feet}");
             Assert.IsTrue(player.IsGrounded && !player.ControlLocked);
@@ -4402,6 +4685,49 @@ namespace TheSpaceBetween.Tests
             yield return WaitReal(0.6f);
             Assert.AreEqual(0f, Feet.y, 0.3f, $"Down on the far floor. Feet {Feet}");
             Assert.Greater(X, x0 + 30f, "Past the pit.");
+        }
+
+        // The gaps of the transfer gallery and the shaft burn since 22 Dec, with the same fire as the pits of the first levels.
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Level05Annex_TheThreeGapsBurn_InViewFromTheEdge_AndFallingIntoTheFlamesRestartsTheRoom()
+        {
+            yield return Load(LevelAnnex);
+            float gallery = FindNamed("Room 04 Glass Transfer Gallery").transform.position.x;
+            float shaft = FindNamed("Room 05 Vertical Lockdown Shaft (assembled)").transform.position.x;
+            var gaps = new (string fire, string hazard, Vector3 edge)[]
+            {
+                ("Pit Fire 1 (before terrace 1)", "Pit Hazard", new Vector3(gallery + 8f, 0f, 0f)),
+                ("Pit Fire 2 (before terrace 2)", "Pit Hazard", new Vector3(gallery + 19f, 3f, 0f)),
+                ("Pit Fire (the drop)", "Drop Hazard", new Vector3(shaft + 14f, 5.5f, 0f))
+            };
+
+            Assert.AreEqual(gaps.Length, Object.FindObjectsByType<PitFire>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length, "Each gap burns once.");
+            foreach ((string fireName, string hazardName, Vector3 edge) in gaps)
+            {
+                PitFire fire = AnnexPart<PitFire>(fireName);
+                TraversalHazard hazard = AnnexPart<TraversalHazard>(hazardName);
+                Vector3 floor = fire.transform.position;
+                Assert.Less(Vector3.Distance(Vector3.one, fire.transform.lossyScale), 0.01f, $"'{fireName}' stands at its own size.");
+                Assert.AreEqual(0, fire.GetComponentsInChildren<Collider>(true).Length, $"'{fireName}' only shows the danger.");
+                Assert.AreEqual(0, fire.GetComponentsInChildren<AudioSource>(true).Length, $"'{fireName}' is silent.");
+
+                yield return StandAt(edge.x, edge.y);
+                yield return WaitReal(1.5f);
+                Vector3 top = Camera.main.WorldToViewportPoint(new Vector3(floor.x, floor.y + fire.FlameHeight * 0.85f, 0f));
+                Assert.That(top.y, Is.InRange(0.03f, 0.6f), $"'{fireName}' burns in view from the edge. {top}");
+                Assert.That(top.x, Is.InRange(0.05f, 0.95f), $"'{fireName}' burns in view from the edge. {top}");
+
+                int hits = hazard.Hits;
+                TeleportToFeet(new Vector3(floor.x, edge.y + 0.5f, 0f));
+                yield return WaitRealUntil(() => hazard.Hits > hits, 4f);
+                Assert.AreEqual(hits + 1, hazard.Hits, $"'{fireName}': the flames send them back, once.");
+                Assert.That(Feet.y, Is.InRange(floor.y, floor.y + fire.FlameHeight), $"'{fireName}': caught inside the flames, not above or below them.");
+                yield return WaitRealUntil(() => FacilityUI.Current.IsReturning, 1f);
+                yield return WaitRealUntil(() => !FacilityUI.Current.IsReturning && player.IsGrounded && !player.ControlLocked, 8f);
+                yield return WaitReal(0.4f);
+                Assert.IsTrue(player.IsGrounded, $"'{fireName}': standing again. At {player.transform.position}");
+                Assert.Greater(Mathf.Abs(X - floor.x), 3f, $"'{fireName}': back at the room's start. At {player.transform.position}");
+            }
         }
 
         [UnityTest, Timeout(150000)]
@@ -7020,7 +7346,8 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual(0, chamber.VoicesPlayed, "No scream is started outside the chamber.");
             Assert.AreEqual(0, chamber.StepScreamsPlayed, "No step scream either.");
             FaceFieldSteps steps = Object.FindAnyObjectByType<FaceFieldSteps>(FindObjectsInactive.Include);
-            Assert.AreEqual(2, chamber.StepsPerScream, "A scream on every second footstep.");
+            FaceFieldSkulls faces = Object.FindAnyObjectByType<FaceFieldSkulls>(FindObjectsInactive.Include);
+            Assert.AreEqual(0, faces.Waves, "And no faces.");
             Assert.Less(outside, 0.0001f, "And none is heard there.");
 
             // Standing still in the chamber: no footsteps, so no step screams.
@@ -7037,7 +7364,7 @@ namespace TheSpaceBetween.Tests
                 PlaceFeet(new Vector3(84f, 12f, 0f));
                 yield return WaitReal(0.5f);
                 int before = chamber.VoicesPlayed;
-                int insideSteps = -1, insideScreams = 0, lastSteps = 0, lastScreams = 0;
+                int insideSteps = -1, insideScreams = 0, lastSteps = 0, lastScreams = 0, insideWaves = 0, lastWaves = 0;
                 int screams = 0, frames = 0, sounding = 0, together = 0;
                 float loudest = 0f, quietSince = Time.time;
                 float camera = 0f;
@@ -7064,10 +7391,12 @@ namespace TheSpaceBetween.Tests
                         {
                             insideSteps = steps.Steps;
                             insideScreams = chamber.StepScreamsPlayed;
+                            insideWaves = faces.Waves;
                         }
 
                         lastSteps = steps.Steps;
                         lastScreams = chamber.StepScreamsPlayed;
+                        lastWaves = faces.Waves;
                         frames++;
                         sounding += now > 0.003f ? 1 : 0;
                         together += playing > 1 ? 1 : 0;
@@ -7088,7 +7417,8 @@ namespace TheSpaceBetween.Tests
                 Debug.Log($"[Measure] L07 step screams, {(running ? "running" : "walking")}: {lastScreams - insideScreams} on {lastSteps - insideSteps} footsteps");
                 Assert.GreaterOrEqual(X, 302f, "Through the chamber. The ending takes over further on.");
                 Assert.Greater(lastSteps - insideSteps, 20, "The footsteps are counted.");
-                Assert.AreEqual((lastSteps - insideSteps) / 2f, lastScreams - insideScreams, 1f, "One scream for every two footsteps.");
+                Assert.AreEqual((lastSteps - insideSteps) / (float)faces.StepsPerWave, lastWaves - insideWaves, 1f, "A row of faces on every third footstep.");
+                Assert.AreEqual(lastWaves - insideWaves, lastScreams - insideScreams, "Every row of faces has its scream, and no step scream comes without one.");
                 Assert.GreaterOrEqual(screams, 1, "At least one scream is heard on the way.");
                 Assert.Less(sounding, frames * 0.6f, "More silence than screams.");
             }
@@ -7252,7 +7582,7 @@ namespace TheSpaceBetween.Tests
             Assert.GreaterOrEqual(walked, 4, $"Footsteps on the field are heard. Steps {walked}");
             Assert.AreEqual(steps.Steps, skulls.StepsCounted, "Every footstep on the field is counted.");
             int perWave = skulls.StepsPerWave;
-            Assert.AreEqual(skulls.StepsCounted / perWave - stepsBefore / perWave, skulls.Waves - wavesBefore, $"One wave for every {perWave} steps. Steps {walked}, waves {skulls.Waves - wavesBefore}");
+            Assert.AreEqual((skulls.StepsCounted + perWave - 1) / perWave - (stepsBefore + perWave - 1) / perWave, skulls.Waves - wavesBefore, $"One wave with the first step and one for every {perWave} after it. Steps {walked}, waves {skulls.Waves - wavesBefore}");
             Assert.GreaterOrEqual(skulls.LastWaveSkulls, 3, "A wave is a row of skulls.");
             Assert.Greater(highest, 0f, "The skulls are seen.");
             Assert.Greater(lowest, 0f, $"They rise from the floor, not under it. Lowest {lowest:F2}");
@@ -7307,6 +7637,65 @@ namespace TheSpaceBetween.Tests
             Assert.AreEqual(0, skulls.StepsCounted, "And starts counting steps again.");
         }
 
+        // What the player sees and hears of a face begins in the same frame, with the very first step on the field, every time.
+        [UnityTest]
+        public IEnumerator Level07_FieldOfFaces_TheFirstStepRaisesTheFaces_AndTheScreamStartsInTheSameFrame()
+        {
+            yield return Load(Level07);
+            PlaytestSession session = Object.FindAnyObjectByType<PlaytestSession>(FindObjectsInactive.Include);
+            FaceFieldSkulls skulls = Object.FindAnyObjectByType<FaceFieldSkulls>(FindObjectsInactive.Include);
+            FieldOfFacesAudio chamber = Object.FindAnyObjectByType<FieldOfFacesAudio>(FindObjectsInactive.Include);
+            FaceFieldSteps steps = Object.FindAnyObjectByType<FaceFieldSteps>(FindObjectsInactive.Include);
+            Gradient fade = skulls.Skulls.colorOverLifetime.color.gradient;
+            float life = skulls.Skulls.main.startLifetime.constantMax;
+            Assert.GreaterOrEqual(fade.Evaluate(0.1f / life).a, 0.95f, "A face is fully there a tenth of a second after it appears.");
+            int rows = 0;
+            System.Action<Vector3> seen = feet =>
+            {
+                rows++;
+                Assert.Greater(skulls.Skulls.particleCount, 0, "The first faces of the row are out in this frame.");
+                Assert.AreEqual(skulls.Waves, rows, "Counted.");
+            };
+            skulls.Waved += seen;
+            foreach (bool running in new[] { false, true })
+            {
+                session.Sections[3].ResetRoom();
+                PlaceFeet(new Vector3(steps.FromX - 3f, 12f, 0f));
+                yield return null;
+                int stepsBefore = steps.Steps, screamsBefore = chamber.StepScreamsPlayed, voicesBefore = chamber.VoicesPlayed, rowsBefore = rows;
+                yield return WaitReal(0.6f);
+                Press(keyboard.dKey);
+                if (running)
+                {
+                    // A frame apart: two keys pressed in one frame leave only the second one held.
+                    yield return null;
+                    Press(keyboard.leftShiftKey);
+                }
+
+                yield return WaitRealUntil(() => steps.Steps > stepsBefore, 4f);
+                Assert.AreEqual(stepsBefore + 1, steps.Steps, "The first step on the field.");
+                Assert.AreEqual(rowsBefore + 1, rows, "Raises the first faces.");
+                Assert.AreEqual(screamsBefore + 1, chamber.StepScreamsPlayed, "And their scream has started in the same frame.");
+                Assert.AreEqual(voicesBefore, chamber.VoicesPlayed, "Nothing else has screamed before them, not after a return to the checkpoint either.");
+                Assert.AreEqual(running, player.IsRunning, "Walking the first time, running the second.");
+                yield return WaitReal(0.1f);
+                Assert.AreEqual(0, skulls.PendingSkulls, "The whole row is out a tenth of a second after the step.");
+                Assert.AreEqual(skulls.LastWaveSkulls, skulls.Skulls.particleCount, "And all of it shows.");
+                float until = Time.realtimeSinceStartup + 3f;
+                while (Time.realtimeSinceStartup < until)
+                {
+                    Assert.AreEqual(rows - rowsBefore, chamber.StepScreamsPlayed - screamsBefore, "Every row of faces has its scream, in the same frame.");
+                    yield return null;
+                }
+
+                yield return ReleaseAll();
+                Assert.Greater(rows - rowsBefore, 1, "And it goes on like that.");
+                yield return WaitReal(0.5f);
+            }
+
+            skulls.Waved -= seen;
+        }
+
         //==================== LEVEL 7: THE EXIT INTO DAYLIGHT =====================
         // Switched off on 11 Dec, switched back on 12 Dec as the way into L08's Final Reveal.
         [UnityTest, Timeout(120000)]
@@ -7328,7 +7717,7 @@ namespace TheSpaceBetween.Tests
             }
 
             Assert.AreEqual("L08_Exterior", exit.NextScene, "The way out leads on to the exterior.");
-            Assert.IsTrue(exit.BrightTransition, "Through the pale transition.");
+            Assert.IsFalse(exit.BrightTransition, "Through the dark transition: it is night outside.");
             Assert.Greater(exit.transform.position.x, ending.StopAt.position.x + 10f, "The exit is outside, past the doorway.");
             Assert.AreEqual(AccessDoor.DoorState.Closed, door.State, "The shutter is down.");
 
@@ -7780,34 +8169,209 @@ namespace TheSpaceBetween.Tests
             Assert.IsEmpty(sounds, $"No sound plays while the hands hold: {string.Join(", ", sounds)}");
             Assert.Less(loudestWhileHolding, 0.0005f, $"Total silence at the listener while the hands hold: peak {loudestWhileHolding:F5}.");
             Assert.IsTrue(impactHeard, "Then the impact.");
-            Assert.Greater(loudestAtImpact, 0.01f, $"And it is heard: peak {loudestAtImpact:F3} (this also shows the listener is measured, so the silence above is real).");
+
+            // With the Game view's Mute Audio on, the listener gives out nothing at all, so neither the impact nor the
+            // silence before it can be measured there; the sources themselves are checked above either way.
+            bool muted = false;
+#if UNITY_EDITOR
+            muted = UnityEditor.EditorUtility.audioMasterMute;
+#endif
+            if (muted)
+            {
+                Debug.Log("[L08 reveal] the Editor is muted: the loudness of the impact and of the silence before it was not measured.");
+            }
+            else
+            {
+                Assert.Greater(loudestAtImpact, 0.01f, $"And it is heard: peak {loudestAtImpact:F3} (this also shows the listener is measured, so the silence above is real).");
+            }
+
             Assert.That(darkAt, Is.InRange(14.95, 15.2), $"With the cut to black on the impact: dark at {darkAt:F2} s.");
 
-            // The title alone, held, then straight back to the main menu: no END line, no credits, no loading line.
+            // The title alone, held: no END line, and the slot for a final line under it is empty and shows nothing. Then
+            // the credits over the same black (since 22 Dec, once they had been written), then the main menu.
             string menu = ui.MenuScene;
             var texts = new HashSet<string>();
+            var under = new HashSet<string>();
             var stages = new HashSet<string>();
             yield return WaitRealUntil(() =>
             {
-                FacilityUI now = FacilityUI.Current;
-                if (now != null && now.MessageText != null)
+                if (ui.MessageText != null)
                 {
-                    texts.Add(now.MessageText);
+                    texts.Add(ui.MessageText);
                 }
 
-                if (ending != null)
+                if (ui.MessageSubtitle != null)
                 {
-                    stages.Add(ending.Stage);
+                    under.Add(ui.MessageSubtitle);
                 }
 
-                return SceneManager.GetActiveScene().name == menu;
+                stages.Add(ending.Stage);
+                return ui.TopScreen == "Credits";
             }, 30f);
-            string seen = $"Texts {string.Join(" | ", texts)}; stages {string.Join(", ", stages)}";
+            string seen = $"Texts {string.Join(" | ", texts)}; under them {string.Join(" | ", under)}; stages {string.Join(", ", stages)}";
             Assert.That(texts, Is.EquivalentTo(new[] { "THE SPACE BETWEEN" }), $"Only the title. {seen}");
+            Assert.IsEmpty(under, $"The final line has not been written yet, so nothing stands under the title. {seen}");
             Assert.That(stages, Has.Member("Title"), seen);
-            Assert.That(stages, Has.No.Member("End"), $"No END line. {seen}");
-            Assert.That(stages, Has.No.Member("Credits"), $"No credits. {seen}");
+            Assert.That(stages, Has.No.Member("Final line").And.No.Member("End"), $"No empty wait for a final line, no END line. {seen}");
+            Assert.AreEqual("Credits", ui.TopScreen, $"The credits follow the title. {seen}");
+            yield return WaitReal(1f);
+            Assert.Greater(ui.Darkness, 0.99f, "Over the same black.");
+            UnityEngine.UIElements.VisualElement page = ui.GetComponent<UnityEngine.UIElements.UIDocument>().rootVisualElement;
+            Assert.Less(LayerOf(page, "Fader"), LayerOf(page, "Screens"), "The black lies behind the credits, not over them.");
+            Assert.AreEqual(Level08, SceneManager.GetActiveScene().name, "The credits belong to the ending: nothing loads before they are over.");
+            ui.Back();
+            yield return WaitRealUntil(() => SceneManager.GetActiveScene().name == menu, 15f);
             Assert.AreEqual(menu, SceneManager.GetActiveScene().name, "Then the main menu.");
+        }
+
+        private static int LayerOf(UnityEngine.UIElements.VisualElement page, string layer)
+        {
+            return page.IndexOf(UnityEngine.UIElements.UQueryExtensions.Q(page, layer));
+        }
+
+        // With a final line written in, it stands under the title until both fade. The scene itself stays without one.
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Level08_Ending_AFinalLine_StandsUnderTheTitle_OnceItIsWritten()
+        {
+            yield return Load(Level08);
+            FacilityUI ui = FacilityUI.Current;
+            EndingSequence ending = Object.FindAnyObjectByType<EndingSequence>(FindObjectsInactive.Include);
+            System.Reflection.FieldInfo slot = typeof(EndingSequence).GetField("finalLine", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsTrue(string.IsNullOrEmpty((string)slot.GetValue(ending)), "The game itself holds no text there: the author writes it.");
+            slot.SetValue(ending, "Only for this test.");
+            ui.FadeToDark(0f);
+            ending.Begin();
+            yield return WaitRealUntil(() => ui.MessageText != null, 6f);
+            Assert.AreEqual("THE SPACE BETWEEN", ui.MessageText);
+            Assert.IsNull(ui.MessageSubtitle, "The title comes first, alone.");
+            yield return WaitRealUntil(() => ui.MessageSubtitle != null, 8f);
+            Assert.AreEqual("Only for this test.", ui.MessageSubtitle, "Then the final line, exactly as it is written.");
+            Assert.AreEqual("THE SPACE BETWEEN", ui.MessageText, "Under the title, not in its place.");
+            float shownAt = Time.realtimeSinceStartup;
+            yield return WaitRealUntil(() => ui.MessageSubtitle == null, 15f);
+            Assert.Greater(Time.realtimeSinceStartup - shownAt, 4f, "It stays long enough to be read.");
+            yield return WaitRealUntil(() => ui.TopScreen == "Credits", 6f);
+            Assert.AreEqual("Credits", ui.TopScreen, "Then the credits.");
+        }
+
+        //==================== CREDITS AND SUBTITLES =====================
+        // Every line of the credits is on the page, no template bracket is left in them, the closing lines come to rest in
+        // the middle of the screen, and then the menu is back.
+        [UnityTest, Timeout(90000)]
+        public IEnumerator Credits_ShowEveryLine_RestOnTheClosingLines_ThenGiveTheMenuBack()
+        {
+            yield return LoadByName("MainMenu");
+            yield return WaitRealUntil(() => FacilityUI.Current != null && FacilityUI.Current.TopScreen == "Main Menu" && !FacilityUI.Current.LoadingVisible, 15f);
+            FacilityUI ui = FacilityUI.Current;
+            const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var lines = (List<string>)typeof(FacilityUI).GetField("credits", Hidden).GetValue(ui);
+            Assert.IsTrue(ui.HasCredits, "The credits are written.");
+            Assert.IsFalse(lines.Exists(line => line.Contains("[") || line.Contains("]")), "No bracket of the template is left in them.");
+
+            // Faster than in the game, so the test sees the whole roll.
+            typeof(FacilityUI).GetField("creditsSpeed", Hidden).SetValue(ui, 1200f);
+            Assert.IsTrue(ui.Choose("Credits"), "The main menu offers them.");
+            yield return null;
+            Assert.AreEqual("Credits", ui.TopScreen);
+            UnityEngine.UIElements.VisualElement page = ui.GetComponent<UnityEngine.UIElements.UIDocument>().rootVisualElement;
+            var shown = new HashSet<string>();
+            foreach (UnityEngine.UIElements.Label label in UnityEngine.UIElements.UQueryExtensions.Query<UnityEngine.UIElements.Label>(UnityEngine.UIElements.UQueryExtensions.Q(page, "Screens")).ToList())
+            {
+                shown.Add(label.text.ToUpperInvariant());
+            }
+
+            foreach (string line in lines)
+            {
+                string text = line.TrimStart('#', '>').Trim();
+                bool plain = line.StartsWith("#") || line.StartsWith(">");
+                foreach (string part in plain ? new[] { text } : text.Split(new[] { ':' }, 2))
+                {
+                    Assert.IsTrue(part.Trim().Length == 0 || shown.Contains(part.Trim().ToUpperInvariant()), $"'{part.Trim()}' is on the page.");
+                }
+            }
+
+            UnityEngine.UIElements.VisualElement closing = UnityEngine.UIElements.UQueryExtensions.Q(page, null, "fui-credits-closing");
+            Assert.NotNull(closing, "They end on the closing lines.");
+            float restedSince = -1f, before = float.NaN;
+            yield return WaitRealUntil(() =>
+            {
+                float at = closing.worldBound.center.y;
+                restedSince = Mathf.Approximately(at, before) ? (restedSince < 0f ? Time.realtimeSinceStartup : restedSince) : -1f;
+                before = at;
+                return restedSince > 0f && Time.realtimeSinceStartup - restedSince > 1f;
+            }, 15f);
+            Assert.Greater(restedSince, 0f, "The closing lines come to rest.");
+            Assert.AreEqual(page.worldBound.center.y, closing.worldBound.center.y, page.worldBound.height * 0.02f, "In the middle of the screen.");
+            yield return WaitRealUntil(() => ui.TopScreen != "Credits", 10f);
+            Assert.AreEqual("Main Menu", ui.TopScreen, "Then the menu is back by itself.");
+            Assert.Greater(LayerOf(page, "Fader"), LayerOf(page, "Screens"), "And the interface is in its usual order again.");
+        }
+
+        // The words are on screen while they are spoken: not during the beeps before them, not after them, and not while a
+        // menu is open. Level 7 plays its own announcement; in Level 6 each of its four is played here.
+        [UnityTest, Timeout(180000)]
+        public IEnumerator Subtitles_ShowTheSpokenWords_ExactlyWhileTheyAreSpoken()
+        {
+            yield return Load(Level07);
+            NarrationSubtitles subtitles = Object.FindAnyObjectByType<NarrationSubtitles>();
+            AudioSource voice = FindNamed("Movement Outside The Permitted Route (level start)").GetComponent<AudioSource>();
+            NarrationSubtitles.Line spoken = subtitles.Lines.First(line => line.clip == voice.clip);
+            bool early = false;
+            yield return WaitRealUntil(() =>
+            {
+                early |= subtitles.CurrentText != null && voice.time < spoken.from;
+                return subtitles.CurrentText != null;
+            }, 25f);
+            Assert.AreEqual("MOVEMENT OUTSIDE THE PERMITTED ROUTE HAS BEEN DETECTED.", subtitles.CurrentText, "The level's own announcement has its subtitle.");
+            Assert.IsFalse(early, "Not during the beeps.");
+            Assert.That(voice.time, Is.InRange(spoken.from, spoken.from + 0.5f), "As the words begin.");
+            float lastShown = 0f;
+            yield return WaitRealUntil(() =>
+            {
+                lastShown = voice.isPlaying && subtitles.CurrentText != null ? voice.time : lastShown;
+                return subtitles.CurrentText == null;
+            }, 10f);
+            Assert.IsNull(subtitles.CurrentText, "It does not stay on screen.");
+            Assert.That(lastShown, Is.InRange(spoken.to - 0.1f, spoken.to + 0.5f), "It goes as the words end.");
+            yield return WaitReal(1.5f);
+            Assert.IsNull(subtitles.CurrentText, "And stays away.");
+
+            yield return Load(Level06);
+            subtitles = Object.FindAnyObjectByType<NarrationSubtitles>();
+            int played = 0;
+            foreach (AudioSource source in Object.FindObjectsByType<AudioSource>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                NarrationSubtitles.Line line = source.clip == null ? null : subtitles.Lines.FirstOrDefault(l => l.clip == source.clip);
+                if (line == null)
+                {
+                    continue;
+                }
+
+                source.Play();
+                source.time = line.from - 0.6f;
+                yield return WaitReal(0.35f);
+                Assert.IsNull(subtitles.CurrentText, $"{source.name}: nothing before the words.");
+                yield return WaitRealUntil(() => source.time > line.from + 0.4f, 3f);
+                Assert.AreEqual(line.text.ToUpperInvariant(), subtitles.CurrentText, $"{source.name}: the words.");
+                if (played == 0)
+                {
+                    FacilityUI.Current.OpenPause();
+                    yield return null;
+                    yield return null;
+                    Assert.IsTrue(FacilityUI.Current.IsPaused, "Paused.");
+                    Assert.IsNull(subtitles.CurrentText, "No subtitle over the pause menu.");
+                    FacilityUI.Current.Resume();
+                    yield return null;
+                }
+
+                source.time = line.to - 0.15f;
+                yield return WaitReal(0.7f);
+                Assert.IsNull(subtitles.CurrentText, $"{source.name}: nothing after the words.");
+                source.Stop();
+                played++;
+            }
+
+            Assert.AreEqual(4, played, "Level 6 has four announcements.");
         }
 
         // The checkpoint of the last level: the walkway, from its start. It is saved on the walkway, never during the
