@@ -55,6 +55,11 @@ namespace TheSpaceBetween
     /// <summary>
     /// The credits: a slow list scrolling up over a darkened view. The names come from the Facility UI's Credits list;
     /// while it is empty, only the heading and the note are shown. Any confirm or back key ends it early.
+    ///
+    /// How a line is written decides how it looks: "# Music" is a section, "Role: Name" shows the role small above the
+    /// name ("Role:" alone is a small caption over the lines that follow), "> text" is a small line for sources and
+    /// licences, an empty line leaves a gap, anything else is a name. "## Title" begins the closing lines: they come to
+    /// rest in the middle of the screen, stay a moment and fade, which ends the credits.
     /// </summary>
     internal sealed class CreditsScreen : FacilityScreen
     {
@@ -63,10 +68,20 @@ namespace TheSpaceBetween
         // Where the top of the list starts, as a share of the screen height from the top.
         private const float StartHeight = 0.7f;
 
+        // How long the closing lines rest in the middle of the screen, and how long they take to fade.
+        private const float ClosingHoldSeconds = 4f;
+        private const float ClosingFadeSeconds = 2f;
+
+        private const string ClosingMark = "##";
+        private const string SectionMark = "#";
+        private const string NoteMark = ">";
+
         private readonly VisualElement column;
+        private readonly VisualElement closing;
         private readonly float speed;
         private readonly Action finished;
         private float offset;
+        private float rested;
         private bool done;
 
         public CreditsScreen(FacilityUI ui, string heading, IReadOnlyList<string> lines, string emptyNote, float speed, Action finished)
@@ -78,26 +93,49 @@ namespace TheSpaceBetween
             column.Add(Text(heading.ToUpperInvariant(), "fui-credits-heading"));
 
             bool any = false;
+            VisualElement block = column;
             foreach (string line in lines)
             {
                 if (string.IsNullOrWhiteSpace(line))
                 {
-                    column.Add(Box("fui-credits-gap"));
+                    block.Add(Box("fui-credits-gap"));
                     continue;
                 }
 
                 any = true;
+                if (line.StartsWith(ClosingMark))
+                {
+                    closing = Box("fui-credits-closing");
+                    closing.Add(Text(line.Substring(ClosingMark.Length).Trim().ToUpperInvariant(), "fui-credits-heading"));
+                    column.Add(closing);
+                    block = closing;
+                    continue;
+                }
+
+                if (line.StartsWith(SectionMark))
+                {
+                    block.Add(Text(line.Substring(SectionMark.Length).Trim().ToUpperInvariant(), "fui-credits-section"));
+                    block.Add(Box("fui-credits-rule"));
+                    continue;
+                }
+
+                if (line.StartsWith(NoteMark))
+                {
+                    block.Add(Text(line.Substring(NoteMark.Length).Trim(), "fui-credits-note"));
+                    continue;
+                }
 
                 // "Role: Name" shows the role small and muted above the name.
                 int colon = line.IndexOf(':');
+                string name = line.Substring(colon + 1).Trim();
                 if (colon > 0)
                 {
-                    column.Add(Text(line.Substring(0, colon).Trim().ToUpperInvariant(), "fui-credits-role"));
-                    column.Add(Text(line.Substring(colon + 1).Trim(), "fui-credits-name"));
+                    block.Add(Text(line.Substring(0, colon).Trim().ToUpperInvariant(), "fui-credits-role"));
                 }
-                else
+
+                if (name.Length > 0)
                 {
-                    column.Add(Text(line, "fui-credits-name"));
+                    block.Add(Text(name, "fui-credits-name"));
                 }
             }
 
@@ -114,7 +152,9 @@ namespace TheSpaceBetween
         public override void OnShow()
         {
             offset = 0f;
+            rested = 0f;
             done = false;
+            column.style.opacity = 1f;
         }
 
         public override void HandleInput(MenuInput input)
@@ -130,17 +170,28 @@ namespace TheSpaceBetween
                 return;
             }
 
-            // The column starts in the lower part of the screen and rolls up until its end has left the top.
-            float start = Root.layout.height * StartHeight;
-            float columnHeight = column.layout.height;
+            // The column starts in the lower part of the screen and rolls up until its end has left the top, or until its
+            // closing lines are in the middle.
+            float height = Root.layout.height;
+            float start = height * StartHeight;
             if (float.IsNaN(start) || start <= 0f)
             {
                 return;
             }
 
             offset += speed * Time.unscaledDeltaTime;
+            float end = closing != null ? start + closing.layout.center.y - height * 0.5f : start + column.layout.height;
+            bool atEnd = offset >= end;
+            if (atEnd && closing != null)
+            {
+                offset = end;
+                rested += Time.unscaledDeltaTime;
+                column.style.opacity = 1f - Mathf.Clamp01((rested - ClosingHoldSeconds) / ClosingFadeSeconds);
+                atEnd = rested >= ClosingHoldSeconds + ClosingFadeSeconds;
+            }
+
             column.style.translate = new Translate(0f, start - offset, 0f);
-            if (offset > start + columnHeight)
+            if (atEnd)
             {
                 Finish();
             }

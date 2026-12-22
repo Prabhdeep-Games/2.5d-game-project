@@ -344,6 +344,17 @@
     -unity-text-align: middle-center;
 }
 
+/* A whole sentence under the title: the last line of the game. */
+.fui-message-subtitle.is-sentence {
+    margin-top: 64px;
+    max-width: 1300px;
+    white-space: normal;
+    font-size: 25px;
+    letter-spacing: 4px;
+    padding-left: 4px;
+    color: rgb(201, 203, 196);
+}
+
 .fui-message.is-title {
     justify-content: flex-start;
     padding-top: 300px;
@@ -355,6 +366,32 @@
     letter-spacing: 26px;
     padding-left: 26px;
     color: rgb(212, 214, 207);
+}
+
+/* ---------- Subtitles (the facility's announcements) ---------- */
+
+/* The trailer's caption: IBM Plex Sans Condensed Regular in capitals, 27 px, spaced, its middle 70 px above the lower edge.
+   It stands on the lower letterbox bar during a cutscene. The shadow keeps it readable over a pale view. */
+.fui-caption-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 40px;
+    height: 60px;
+    align-items: center;
+    justify-content: center;
+}
+
+.fui-caption {
+    -unity-font: url("project://database/Assets/Fonts/IBMPlexSansCondensed-Regular.ttf");
+    max-width: 1500px;
+    white-space: normal;
+    font-size: 32px;
+    letter-spacing: 4px;
+    padding-left: 4px;
+    color: rgb(226, 230, 224);
+    text-shadow: 0 0 12px rgba(0, 0, 0, 0.95);
+    -unity-text-align: middle-center;
 }
 
 /* ---------- Loading ---------- */
@@ -420,7 +457,7 @@
 
 .fui-credits {
     overflow: hidden;
-    background-color: rgba(16, 20, 22, 0.7);
+    background-color: rgba(16, 20, 22, 0.88);
 }
 
 .fui-credits-column {
@@ -442,20 +479,58 @@
 
 .fui-credits-role {
     -unity-font: url("project://database/Assets/Fonts/IBMPlexSansCondensed-Regular.ttf");
-    margin-top: 26px;
-    font-size: 13px;
+    margin-top: 30px;
+    font-size: 16px;
     letter-spacing: 6px;
     padding-left: 6px;
-    color: rgb(111, 120, 123);
+    color: rgb(138, 145, 148);
 }
 
 .fui-credits-name {
     margin-top: 6px;
-    font-size: 22px;
+    font-size: 24px;
     letter-spacing: 3px;
     color: rgb(201, 203, 196);
 }
 
+.fui-credits-section {
+    -unity-font: url("project://database/Assets/Fonts/IBMPlexSansCondensed-Regular.ttf");
+    margin-top: 68px;
+    font-size: 18px;
+    letter-spacing: 10px;
+    padding-left: 10px;
+    color: rgb(163, 170, 170);
+}
+
+.fui-credits-rule {
+    width: 60px;
+    height: 1px;
+    margin-top: 16px;
+    margin-bottom: 10px;
+    background-color: rgba(138, 145, 148, 0.45);
+}
+
+.fui-credits-note {
+    -unity-font: url("project://database/Assets/Fonts/IBMPlexSansCondensed-Regular.ttf");
+    max-width: 1100px;
+    white-space: normal;
+    margin-top: 5px;
+    font-size: 18px;
+    letter-spacing: 2px;
+    color: rgb(163, 170, 170);
+    -unity-text-align: middle-center;
+}
+
 .fui-credits-gap {
     height: 50px;
+}
+
+/* The closing lines come so far below the list that they are alone on the screen when they stop in its middle. */
+.fui-credits-closing {
+    align-items: center;
+    margin-top: 620px;
+}
+
+.fui-credits-closing .fui-credits-heading {
+    margin-bottom: 30px;
 }

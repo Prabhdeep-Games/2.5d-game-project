@@ -20,6 +20,9 @@ namespace TheSpaceBetween
     {
         private const string Prefix = "TheSpaceBetween.Settings.";
 
+        // Raised when old saved values need a second look. Version 1: a master volume of 0 is the player's own choice.
+        private const int SavedVersion = 1;
+
         private static bool loaded;
         private static int width;
         private static int height;
@@ -170,6 +173,7 @@ namespace TheSpaceBetween
             PlayerPrefs.SetInt(Prefix + "Fullscreen", fullscreen ? 1 : 0);
             PlayerPrefs.SetInt(Prefix + "VSync", vSync ? 1 : 0);
             PlayerPrefs.SetInt(Prefix + "Quality", quality);
+            PlayerPrefs.SetInt(Prefix + "Version", SavedVersion);
             PlayerPrefs.SetFloat(Prefix + "Master", master);
             PlayerPrefs.SetFloat(Prefix + "Effects", effects);
             PlayerPrefs.SetFloat(Prefix + "Ambience", ambience);
@@ -191,7 +195,6 @@ namespace TheSpaceBetween
                 return;
             }
 
-            loaded = true;
             Resolution current = Screen.currentResolution;
             width = PlayerPrefs.GetInt(Prefix + "Width", Screen.fullScreen ? current.width : Screen.width);
             height = PlayerPrefs.GetInt(Prefix + "Height", Screen.fullScreen ? current.height : Screen.height);
@@ -199,12 +202,23 @@ namespace TheSpaceBetween
             vSync = PlayerPrefs.GetInt(Prefix + "VSync", 0) == 1;
             quality = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "Quality", QualitySettings.GetQualityLevel()), 0, QualitySettings.names.Length - 1);
             master = PlayerPrefs.GetFloat(Prefix + "Master", 1f);
+
+            // Before version 1 a second click on Settings could land on the slider under it and leave the game silent, so a
+            // zero from then is not trusted: the game starts at full volume once. From now on a zero stays a zero.
+            if (master <= 0f && PlayerPrefs.GetInt(Prefix + "Version", 0) < SavedVersion)
+            {
+                master = 1f;
+            }
+
             effects = PlayerPrefs.GetFloat(Prefix + "Effects", 1f);
             ambience = PlayerPrefs.GetFloat(Prefix + "Ambience", 0.7f);
             music = PlayerPrefs.GetFloat(Prefix + "Music", 0.6f);
             // In a build the chosen jump key is remembered. In the Editor it lasts for one Play Mode session only, so the
             // tests, which press the prefab's own key, are never changed by a key picked while playing in the Editor.
             jumpKey = Application.isEditor ? -1 : PlayerPrefs.GetInt(Prefix + "JumpKey", -1);
+
+            // Last, so a load that is interrupted is tried again instead of leaving every volume at zero.
+            loaded = true;
         }
 
         /// <summary>

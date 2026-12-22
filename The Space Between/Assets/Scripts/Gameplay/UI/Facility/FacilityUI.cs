@@ -118,7 +118,7 @@ namespace TheSpaceBetween
         [Tooltip("The heading at the top of the credits.")]
         [SerializeField] private string creditsHeading = "The Space Between";
 
-        [Tooltip("One line each. Write 'Role: Name' to show the role small above the name. An empty line leaves a gap.")]
+        [Tooltip("One line each, shown by the main menu and after the ending. '# Music' starts a section, 'Role: Name' shows the role small above the name, '> text' is a small line for sources and licences, an empty line leaves a gap, and anything else is a name. '## Title' begins the closing lines, which stop in the middle of the screen.")]
         [SerializeField] private List<string> credits = new List<string>();
 
         [Tooltip("Shown under the heading while the list is empty.")]
@@ -211,6 +211,15 @@ namespace TheSpaceBetween
 
         /// <summary>True while a level's own short sequence (the wake-up, a cutscene) holds the player.</summary>
         public bool IsCutscene => cutscene;
+
+        /// <summary>True when at least one line of the credits has been written.</summary>
+        public bool HasCredits => credits.Exists(line => !string.IsNullOrWhiteSpace(line));
+
+        /// <summary>
+        /// The room Restart Checkpoint goes back to while the player is somewhere outside the level's own rooms, such as the
+        /// Mirror World. Set by that place when the player enters and cleared when they leave; empty means the level's rooms.
+        /// </summary>
+        public RoomReset CheckpointRoom { get; set; }
 
         /// <summary>How far the cutscene letterbox bars are in: 0 out of sight, 1 fully in.</summary>
         public float Letterbox => letterbox;
@@ -467,6 +476,8 @@ namespace TheSpaceBetween
         /// <summary>Shows the credits. When they end or are skipped, the callback runs (or the screen just closes).</summary>
         public void OpenCredits(Action finished = null)
         {
+            // The ending may have cut to black first: while the credits run, the black is behind them, not over them.
+            fader.PlaceBehind(screenLayer);
             CreditsScreen screen = null;
             screen = new CreditsScreen(this, creditsHeading, credits, emptyCreditsNote, creditsSpeed, () =>
             {
@@ -478,6 +489,7 @@ namespace TheSpaceBetween
                 {
                     PlayBack();
                     CloseScreen(screen);
+                    fader.PlaceInFront(screenLayer);
                 }
             });
             OpenScreen(screen);
@@ -745,6 +757,11 @@ namespace TheSpaceBetween
 
         private RoomReset CurrentRoom()
         {
+            if (CheckpointRoom != null)
+            {
+                return CheckpointRoom;
+            }
+
             TrackRoom();
             if (lastRoom != null)
             {
@@ -917,6 +934,7 @@ namespace TheSpaceBetween
             messageLayer.EnableInClassList("is-title", titleStyle);
             messageTitle.text = title;
             messageSubtitle.text = subtitle ?? string.Empty;
+            messageSubtitle.EnableInClassList("is-sentence", false);
             messageSubtitle.style.opacity = string.IsNullOrEmpty(subtitle) ? 0f : 1f;
             FadeTo(messageLayer, 1f, seconds);
         }
@@ -951,12 +969,19 @@ namespace TheSpaceBetween
             }
         }
 
-        /// <summary>Fades in the second line under the message.</summary>
-        public void ShowSubtitle(string subtitle, float seconds)
+        /// <summary>Fades in the second line under the message. Sentence style is for a whole sentence: larger, less spaced, and it wraps.</summary>
+        public void ShowSubtitle(string subtitle, float seconds, bool sentence = false)
         {
             messageSubtitle.text = subtitle;
+            messageSubtitle.EnableInClassList("is-sentence", sentence);
             messageSubtitle.style.opacity = 0f;
             FadeTo(messageSubtitle, 1f, seconds);
+        }
+
+        /// <summary>Fades the second line out and leaves the message.</summary>
+        public void HideSubtitle(float seconds)
+        {
+            FadeTo(messageSubtitle, 0f, seconds);
         }
 
         /// <summary>Starts the view from dark and fades it up.</summary>
