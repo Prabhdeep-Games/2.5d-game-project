@@ -7,13 +7,15 @@ namespace TheSpaceBetween
     /// The sound of the Field of Faces, answering how the protagonist moves:
     /// - Walking: a small clank of plates with each footstep (Walk Clanks), over the usual metal footsteps.
     /// - Running: faster, harder impacts (Run Clanks).
-    /// - Every second footstep: a short scream from under the foot (Step Screams, Steps Per Scream).
+    /// - Skulls rising from the floor: a short scream from under the foot in the same moment (Step Screams).
     /// - Landing: a heavier impact (Landing Impacts).
     /// - Heavy landing: a crash (Heavy Crashes) and a stronger scream far off (Distant Screams), with the large ghost.
     /// - A small ghost rising: a faint scream (Faint Screams).
     /// Under it all: indistinct voices beneath the floor (Voice Clips, played by the Underfloor Voices sources placed under
     /// the plates, muffled by their low-pass filters), a low drone (Drone), the chamber's long reverb (an Audio Reverb
-    /// Zone in the scene) and silences: now and then the voices stop and the drone sinks for a while.
+    /// Zone in the scene) and silences: now and then the voices stop and the drone sinks for a while. The voices are never
+    /// heard before the first faces (nor, after a return to the checkpoint, before they have risen again), and while the
+    /// player moves they start together with a row of them.
     ///
     /// Everything fades in along the passage and out towards the end doorway (Fade), and the sounds of the bridge behind
     /// (Fade Behind) fade out as the passage is entered. Every clip slot may be left empty; an empty slot is silent and
@@ -25,6 +27,9 @@ namespace TheSpaceBetween
         [Header("Hearing")]
         [Tooltip("Hears the steps and landings on the field.")]
         [SerializeField] private FaceFieldSteps steps;
+
+        [Tooltip("The skulls that rise from the floor: every row of them brings a step scream in the same moment. Found in the scene when empty.")]
+        [SerializeField] private FaceFieldSkulls skulls;
 
         [Tooltip("The ghosts, for the screams that go with them.")]
         [SerializeField] private FaceFieldGhosts ghosts;
@@ -57,11 +62,8 @@ namespace TheSpaceBetween
 
         //==================== SCREAMS =====================
         [Header("Screams (no words)")]
-        [Tooltip("Short screams that answer the footsteps, never the same one twice in a row. Empty is silent.")]
+        [Tooltip("Short screams that come with the skulls, never the same one twice in a row. How often is set by Steps Per Wave on the skulls. Each clip should begin with the scream itself, without silence. Empty is silent.")]
         [SerializeField] private AudioClip[] stepScreams = new AudioClip[0];
-
-        [Tooltip("One scream on every this many footsteps, walking or running.")]
-        [SerializeField, Range(1, 12)] private int stepsPerScream = 2;
 
         [Tooltip("Volume of a step scream.")]
         [SerializeField, Range(0f, 1f)] private float stepScreamVolume = 0.45f;
@@ -92,7 +94,7 @@ namespace TheSpaceBetween
         [Tooltip("Volume of the voices.")]
         [SerializeField, Range(0f, 1f)] private float voiceVolume = 0.5f;
 
-        [Tooltip("Seconds between one voice starting and the next.")]
+        [Tooltip("Seconds between one voice starting and the next. A voice that is due starts with the next row of skulls, or by itself when the player stands still.")]
         [SerializeField] private Vector2 voiceGap = new Vector2(1.5f, 6f);
 
         [Tooltip("The chance that a gap becomes a silence instead.")]
@@ -151,8 +153,11 @@ namespace TheSpaceBetween
         [ReadOnly, SerializeField] private int voicesPlayed;
         [ReadOnly, SerializeField] private int stepScreamsPlayed;
 
-        // At a run a scream starts about every 0.7 s and lasts 2.3 s: with four in turn, none is moved or bent while it sounds.
+        // At a run a scream starts about every 0.9 s and lasts 2.3 s: with four in turn, none is moved or bent while it sounds.
         private const int StepScreamSources = 4;
+
+        // How long a voice that is due waits for the next row of skulls: longer than three walking steps take.
+        private const float VoicePatience = 2.5f;
 
         private readonly List<AudioSource> pool = new List<AudioSource>();
         private readonly Dictionary<AudioSource, float> behindBase = new Dictionary<AudioSource, float>();
@@ -160,7 +165,7 @@ namespace TheSpaceBetween
         private System.Random random;
         private System.Random screamRandom;
         private int next;
-        private int stepsCounted;
+        private bool facesSeen;
         private int lastScream = -1;
         private float nextVoiceAt;
         private float silenceUntil;
@@ -173,14 +178,17 @@ namespace TheSpaceBetween
 
         public int VoicesPlayed => voicesPlayed;
 
-        /// <summary>Screams that answered a footstep.</summary>
+        /// <summary>Screams that came with a row of skulls.</summary>
         public int StepScreamsPlayed => stepScreamsPlayed;
-
-        public int StepsPerScream => stepsPerScream;
 
         //==================== LIFECYCLE =====================
         private void Awake()
         {
+            if (skulls == null)
+            {
+                skulls = FindAnyObjectByType<FaceFieldSkulls>();
+            }
+
             random = new System.Random(seed);
             screamRandom = new System.Random(seed + 1);
             for (int i = 0; i < oneShotSources; i++)
@@ -228,13 +236,16 @@ namespace TheSpaceBetween
                 steps.Landed += OnLanded;
             }
 
+            if (skulls != null)
+            {
+                skulls.Waved += OnWaved;
+            }
+
             if (ghosts != null)
             {
                 ghosts.SmallGhostRose += OnSmallGhost;
                 ghosts.LargeGhostRose += OnLargeGhost;
             }
-
-            nextVoiceAt = Time.time + Range(voiceGap);
         }
 
         private void OnDisable()
@@ -243,6 +254,11 @@ namespace TheSpaceBetween
             {
                 steps.Stepped -= OnStepped;
                 steps.Landed -= OnLanded;
+            }
+
+            if (skulls != null)
+            {
+                skulls.Waved -= OnWaved;
             }
 
             if (ghosts != null)
@@ -280,21 +296,36 @@ namespace TheSpaceBetween
                 SetLevel(voice, voiceVolume * envelope);
             }
 
-            if (Time.time >= nextVoiceAt)
+            // After a return to the checkpoint the voices wait for the first faces again, as on the first visit.
+            if (skulls != null && skulls.StepsCounted == 0)
+            {
+                facesSeen = false;
+            }
+
+            if (facesSeen && Time.time >= nextVoiceAt + VoicePatience)
             {
                 PlayNextVoice();
             }
         }
 
         //==================== RESPONSES =====================
+        // Raised by the skulls in the moment they come out of the floor, so what is seen and what is heard begin together.
+        private void OnWaved(Vector3 feet)
+        {
+            PlayStepScream(feet);
+            if (!facesSeen)
+            {
+                facesSeen = true;
+                nextVoiceAt = Time.time + Range(voiceGap);
+            }
+            else if (Time.time >= nextVoiceAt)
+            {
+                PlayNextVoice();
+            }
+        }
+
         private void OnStepped(FaceFieldSteps.Step step)
         {
-            stepsCounted++;
-            if (stepsCounted % stepsPerScream == 0)
-            {
-                PlayStepScream(step.Point);
-            }
-
             if ((float)random.NextDouble() > clankChance)
             {
                 return;
@@ -327,9 +358,11 @@ namespace TheSpaceBetween
             // The heavy landing already sent a distant scream; the large ghost has none of its own.
         }
 
+        // At its full volume from the first faces on, not faded in with the chamber's own sound; it only fades out at the end.
         private void PlayStepScream(Vector3 at)
         {
-            if (stepScreams.Length == 0 || envelope <= 0.01f)
+            float level = 1f - Ramp(at.x, fadeOutFromX, fadeOutToX);
+            if (stepScreams.Length == 0 || level <= 0.01f)
             {
                 return;
             }
@@ -349,7 +382,7 @@ namespace TheSpaceBetween
             AudioSource source = screamPool[stepScreamsPlayed % screamPool.Count];
             source.transform.position = at;
             source.pitch = Mathf.Lerp(0.95f, 1.05f, (float)screamRandom.NextDouble());
-            source.PlayOneShot(stepScreams[pick], stepScreamVolume * envelope);
+            source.PlayOneShot(stepScreams[pick], stepScreamVolume * level);
             stepScreamsPlayed++;
         }
 

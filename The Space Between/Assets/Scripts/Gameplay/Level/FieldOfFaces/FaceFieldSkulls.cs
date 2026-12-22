@@ -6,12 +6,15 @@ using UnityEngine.Serialization;
 namespace TheSpaceBetween
 {
     /// <summary>
-    /// Pale skulls that rise from the plates of the Field of Faces as the protagonist walks or runs across them. On every
-    /// second footstep on the field (Steps Per Wave) a short row of small skulls rises just off the floor beside the
-    /// feet, one after another, in a wave: each skull's height follows one sine line laid along the floor (Wave Height,
-    /// Wave Length), so the rows of successive steps join into one wavy line across the field. They drift up a little,
-    /// sway and fade. Jumps and landings raise no skulls. The wave is only where the skulls are placed and how they
-    /// move: there is no distortion shader.
+    /// Pale skulls that rise from the plates of the Field of Faces as the protagonist walks or runs across them. The first
+    /// footstep on the field, and then every Steps Per Wave footsteps, raises a short row of small skulls just off the floor
+    /// beside the feet: the ones nearest the feet in the same frame as the step, the others one after another, in a wave.
+    /// Each skull's height follows one sine line laid along the floor (Wave Height, Wave Length), so the rows of successive
+    /// steps join into one wavy line across the field. They drift up a little, sway and fade. Jumps and landings raise no
+    /// skulls. The wave is only where the skulls are placed and how they move: there is no distortion shader.
+    ///
+    /// Waved is raised in the same moment, and the field's screams answer it (Field Of Faces Audio), so a face is never
+    /// seen without its scream.
     ///
     /// While the player is on the field it also keeps the player's own jump and landing dust (Quiet On Field) from
     /// showing, by turning off those particle systems' renderers, and turns them on again, cleared, when the player
@@ -35,7 +38,7 @@ namespace TheSpaceBetween
         [FormerlySerializedAs("stepPuff")]
         [SerializeField] private ParticleSystem skulls;
 
-        [Tooltip("A wave of skulls on every this many footsteps on the field: 2 is every second step. Running steps count too.")]
+        [Tooltip("The first footstep on the field raises a wave of skulls, and after it every this many footsteps another: 3 is every third step. Running steps count too. The step screams come with the waves.")]
         [FormerlySerializedAs("stepsPerPuff")]
         [SerializeField, Range(1, 8)] private int stepsPerWave = 2;
 
@@ -100,7 +103,7 @@ namespace TheSpaceBetween
         private readonly List<Pending> pending = new List<Pending>();
         private System.Random random;
 
-        /// <summary>A wave of skulls started here (the feet).</summary>
+        /// <summary>A wave of skulls started here (the feet), in this moment: its first skulls are already out.</summary>
         public event Action<Vector3> Waved;
 
         /// <summary>Footsteps on the field since the start or the last reset.</summary>
@@ -192,21 +195,31 @@ namespace TheSpaceBetween
         private void OnStepped(FaceFieldSteps.Step step)
         {
             stepsCounted++;
-            if (skulls == null || stepsCounted % stepsPerWave != 0)
+            if (skulls == null || (stepsCounted - 1) % stepsPerWave != 0)
             {
                 return;
             }
 
             int count = random.Next(skullsPerWave.x, Mathf.Max(skullsPerWave.x, skullsPerWave.y) + 1);
+            float middle = (count - 1) * 0.5f;
+            float nearest = middle - Mathf.Floor(middle);
             Vector3 feet = step.Point;
             for (int i = 0; i < count; i++)
             {
-                float x = feet.x + (i - (count - 1) * 0.5f) * spacing;
+                float x = feet.x + (i - middle) * spacing;
                 var at = new Vector3(x, feet.y + WaveAt(x), feet.z + depthOffset);
                 float rise = Mathf.Lerp(riseSpeed.x, riseSpeed.y, (float)random.NextDouble());
-                // Out from the middle of the row to its ends, so the wave spreads from the feet.
-                float delay = Mathf.Abs(i - (count - 1) * 0.5f) * ripple;
-                pending.Add(new Pending(at, rise, Time.time + delay));
+                // Out from the middle of the row to its ends, so the wave spreads from the feet. The nearest come at once.
+                float delay = (Mathf.Abs(i - middle) - nearest) * ripple;
+                var skull = new Pending(at, rise, Time.time + delay);
+                if (delay <= 0f)
+                {
+                    EmitSkull(skull);
+                }
+                else
+                {
+                    pending.Add(skull);
+                }
             }
 
             waves++;
