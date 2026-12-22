@@ -12,8 +12,11 @@ namespace TheSpaceBetween
     ///
     /// Put it in the level next to its Level Goal. The Ending View camera is a CinemachineCamera kept off until the end.
     ///
-    /// With End On Title the ending is the title alone: no END line and no credits. The title is held, fades, and the
-    /// game returns to the main menu with no loading text (used by L08, where a timeline has already cut to black).
+    /// With End On Title there is no END line: the title is held and fades, the credits follow when the Facility UI has
+    /// any, and the game returns to the main menu (used by L08, where a timeline has already cut to black).
+    ///
+    /// Final Line is one last sentence under the title, for either ending. While it is empty nothing is shown and the
+    /// ending runs exactly as it does without it.
     /// </summary>
     public sealed class EndingSequence : MonoBehaviour
     {
@@ -53,10 +56,27 @@ namespace TheSpaceBetween
 
         [SerializeField, Min(0.05f)] private float musicFadeSeconds = 4f;
 
+        //==================== FINAL LINE =====================
+        [Header("Final Line")]
+        [Tooltip("The last sentence of the game, shown under the title once the title is fully in. Write it here; long lines wrap by themselves. Empty: nothing is shown and nothing waits for it.")]
+        [SerializeField, TextArea(2, 4)] private string finalLine = string.Empty;
+
+        [Tooltip("Seconds between the title being fully in and the final line starting to fade in.")]
+        [SerializeField, Min(0f)] private float finalLineDelay = 1f;
+
+        [Tooltip("Seconds the final line takes to fade in.")]
+        [SerializeField, Min(0.05f)] private float finalLineFadeSeconds = 1.6f;
+
+        [Tooltip("Seconds the final line stays with the title, once fully in.")]
+        [SerializeField, Min(0f)] private float finalLineHoldSeconds = 5f;
+
         //==================== TITLE ONLY =====================
         [Header("Title Only")]
-        [Tooltip("Ends on the title alone: no END line and no credits. After Hold After Title the title fades and the game returns to the main menu.")]
+        [Tooltip("Ends on the title: no END line. After Hold After Title the title fades, then come the credits (when Credits After Title is on and the Facility UI has any) and the main menu.")]
         [SerializeField] private bool endOnTitle;
+
+        [Tooltip("Show the credits after the title, when ending on the title. They are written in the Facility UI prefab; while its list is empty the main menu follows directly.")]
+        [SerializeField] private bool creditsAfterTitle = true;
 
         [Tooltip("Seconds the title stays, once faded in, when ending on the title.")]
         [SerializeField, Min(0f)] private float holdAfterTitle = 5f;
@@ -139,18 +159,46 @@ namespace TheSpaceBetween
             yield return Wait(pauseBeforeTitle);
             stage = "Title";
             ui.ShowMessage(title, null, titleFadeSeconds, true);
+            yield return Wait(titleFadeSeconds);
+
+            bool hasFinalLine = !string.IsNullOrWhiteSpace(finalLine);
+            if (hasFinalLine)
+            {
+                yield return Wait(finalLineDelay);
+                stage = "Final line";
+                ui.ShowSubtitle(finalLine.Trim(), finalLineFadeSeconds, true);
+                yield return Wait(finalLineFadeSeconds + finalLineHoldSeconds);
+            }
+
             if (endOnTitle)
             {
-                yield return Wait(titleFadeSeconds + holdAfterTitle);
+                if (!hasFinalLine)
+                {
+                    yield return Wait(holdAfterTitle);
+                }
+
                 stage = "Title fading";
                 ui.HideMessage(titleFadeOutSeconds);
                 yield return Wait(titleFadeOutSeconds + 0.5f);
-                stage = "Main menu";
-                ui.LoadScene(ui.MenuScene, string.Empty, -1);
+                if (creditsAfterTitle && ui.HasCredits)
+                {
+                    stage = "Credits";
+                    ui.OpenCredits(ToMainMenu);
+                    yield break;
+                }
+
+                ToMainMenu();
                 yield break;
             }
 
-            yield return Wait(titleFadeSeconds + endDelay);
+            // END takes the place of the final line, in its own style.
+            if (hasFinalLine)
+            {
+                ui.HideSubtitle(endFadeSeconds);
+                yield return Wait(endFadeSeconds);
+            }
+
+            yield return Wait(endDelay);
             stage = "End";
             ui.ShowSubtitle(endText, endFadeSeconds);
             yield return Wait(endFadeSeconds + holdAfterEnd);
@@ -160,6 +208,17 @@ namespace TheSpaceBetween
             ui.DimView(1f, 2f);
             yield return Wait(1.5f);
             ui.OpenCredits(ui.GoToMainMenu);
+        }
+
+        // No loading text: the ending stays quiet until the menu is there.
+        private void ToMainMenu()
+        {
+            stage = "Main menu";
+            FacilityUI ui = FacilityUI.Current;
+            if (ui != null)
+            {
+                ui.LoadScene(ui.MenuScene, string.Empty, -1);
+            }
         }
 
         private IEnumerator FadeMusicIn()

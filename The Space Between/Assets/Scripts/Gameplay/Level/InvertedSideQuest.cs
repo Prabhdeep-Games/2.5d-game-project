@@ -1,24 +1,30 @@
 using System.Collections;
+using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEngine;
+using UnityEngine.Events;
 
 namespace TheSpaceBetween
 {
     /// <summary>
-    /// The optional inverted world reached from Level 4's shaft (Room 05).
+    /// An inverted part of the facility, entered and left through distortions. Level 4 has an optional one behind its shaft
+    /// (Room 05); Level 2 has one on the way, after the wall run of Room 04, that opens the gate ahead.
     ///
-    /// The way in: swapping with the decoy crate (Reveal Crate) opens a distortion at the platform the player lands on.
-    /// Walking into it turns the view over and puts the player in the inverted area, where their own gravity points up
-    /// (PlaceholderPlayerController.GravityInverted). Nothing pulls the player in: the platform can be left as before.
+    /// The way in: swapping with the decoy crate (Reveal Crate) opens a distortion at the platform the player lands on. Without
+    /// a crate it opens by itself once the player stands near Return Point. Walking into it turns the view over and puts the
+    /// player in the inverted area, where their own gravity points up (PlaceholderPlayerController.GravityInverted). Nothing
+    /// pulls the player in: the platform can be left as before.
     ///
     /// The ways out: the reset key (R), from anywhere in the area, or the second distortion at the end of its route. Both put
     /// the player back beside the first distortion with gravity, camera and sound as they were. The shaft is never touched, so
     /// its crates stay where the player left them. The reset key leaves the distortion open for another try; finishing the
-    /// route closes it for good. Restarting the shaft closes it until the crate is swapped again.
+    /// route closes it for good and raises Completed Event. Restarting the shaft closes it until the crate is swapped again.
     ///
-    /// Falling in the area is the usual "position lost" return, to the start of the area (its own Room Reset): it has no
-    /// checkpoints. The way back is shown on arrival and after every fall, and from the third fall on it stays. Only the
-    /// player's gravity is turned over, never the project's physics; the area's crates carry their own upward pull.
+    /// Falling in the area is the usual "position lost" return, to the last of the Checkpoints the player has stood on (the
+    /// area's own Room Reset, whose entry point is moved along), with the area's crates put back. A new visit starts at the
+    /// arrival again. After the third fall the way back appears on screen (a Tutorial Guide hint that asks this object) and
+    /// stays until the player has left. Restart Checkpoint in the pause menu goes to the same checkpoint. Only the player's
+    /// gravity is turned over, never the project's physics; the area's crates carry their own upward pull.
     ///
     /// Keep this object outside the rooms that Room Activation switches. The area may stay on in the saved scene, like the rooms:
     /// it runs first and switches the area off before anything in it wakes up.
@@ -38,16 +44,20 @@ namespace TheSpaceBetween
         private const float OpenAudio = 22000f;
         private const float QuarterTurn = 90f;
         private const float HeldKeyThreshold = 0.1f;
+        private const float LeastPush = 0.12f;
         private const float HeldKeySeconds = 2f;    // A key that is never let go cannot lock the player for longer than this.
 
         private static readonly int AmountId = Shader.PropertyToID("_Amount");
 
         //==================== THE SHAFT =====================
         [Header("The Shaft")]
-        [Tooltip("Swapping with this crate, so that the player ends up beside Return Point, opens the distortion.")]
+        [Tooltip("Swapping with this crate, so that the player ends up beside Return Point, opens the distortion. Empty: it opens by itself when the player stands within Open Within of Return Point.")]
         [SerializeField] private Swappable revealCrate;
 
-        [Tooltip("The shaft's Room Reset. Restarting it closes the distortion until the crate is swapped again.")]
+        [Tooltip("How near to Return Point the player must stand for the distortion to open, in units. Only without a Reveal Crate.")]
+        [SerializeField, Min(0f)] private float openWithin = 9f;
+
+        [Tooltip("The Room Reset of the room the distortion is in. Restarting it closes the distortion until the crate is swapped again.")]
         [SerializeField] private RoomReset shaftReset;
 
         [Tooltip("The distortion that leads into the inverted area.")]
@@ -55,6 +65,9 @@ namespace TheSpaceBetween
 
         [Tooltip("Where the player stands when they come back (feet), beside the distortion.")]
         [SerializeField] private Transform returnPoint;
+
+        [Tooltip("Come back facing the way Return Point's red arrow points, for example towards a gate that is opening. Off: the way the turn leaves the player facing.")]
+        [SerializeField] private bool faceAlongReturnPoint;
 
         //==================== THE INVERTED AREA =====================
         [Header("The Inverted Area")]
@@ -69,6 +82,14 @@ namespace TheSpaceBetween
 
         [Tooltip("The distortion at the end of the route.")]
         [SerializeField] private Renderer exitDistortion;
+
+        //==================== CHECKPOINTS =====================
+        [Header("Checkpoints")]
+        [Tooltip("The Area Reset's Entry Point: where the player arrives. It is moved to the last checkpoint reached, and back again for a new visit.")]
+        [SerializeField] private Transform arrival;
+
+        [Tooltip("In the order of the route. Each is a trigger box over a landing; a player standing in it has reached it. Its own position is where the player's feet are put back. Empty: every fall goes back to the arrival.")]
+        [SerializeField] private List<BoxCollider> checkpoints = new List<BoxCollider>();
 
         //==================== VIEW =====================
         [Header("View")]
@@ -94,14 +115,8 @@ namespace TheSpaceBetween
         [Tooltip("How far the camera moves in during the turn, in units.")]
         [SerializeField, Min(0f)] private float moveIn = 14f;
 
-        [Tooltip("Seconds the way back is shown for after arriving, and after a fall.")]
-        [SerializeField, Min(0f)] private float hintSeconds = 7f;
-
-        [Tooltip("After this many falls, counted over every visit, the way back is shown and stays.")]
+        [Tooltip("After this many falls, counted over every visit, the way back appears on screen and stays until the player leaves.")]
         [SerializeField, Min(1)] private int fallsBeforeLastingHint = 3;
-
-        [Tooltip("The name of the Tutorial Guide hint that stays. Every other hint of this object is the one shown on arrival.")]
-        [SerializeField] private string lastingHint = "Press To Return";
 
         //==================== SOUND =====================
         [Header("Sound")]
@@ -120,6 +135,11 @@ namespace TheSpaceBetween
         [Tooltip("The highest pitch let through while standing at a distortion, in the inverted area, and during the passage, in hertz. 22000 is unmuffled.")]
         [SerializeField] private Vector3 muffledTo = new Vector3(2600f, 5200f, 500f);
 
+        //==================== EVENTS =====================
+        [Header("Events")]
+        [Tooltip("Raised once the player has reached the end of the route, in the dark of the way back: they already stand beside Return Point and the view is about to open. For example to open a gate.")]
+        [SerializeField] private UnityEvent completedEvent;
+
         //==================== DEBUG =====================
         [Header("Debug")]
         [ReadOnly, SerializeField] private Stage stage;
@@ -128,6 +148,9 @@ namespace TheSpaceBetween
 
         [ReadOnly, SerializeField] private int falls;
 
+        [Tooltip("The checkpoint a fall goes back to, as its place in the list. -1 is the arrival.")]
+        [ReadOnly, SerializeField] private int checkpoint = -1;
+
         private PlaceholderPlayerController player;
         private Swappable body;
         private SwapAbility swap;
@@ -135,8 +158,9 @@ namespace TheSpaceBetween
         private CinemachineBrain brain;
         private AudioLowPassFilter muffler;
         private MaterialPropertyBlock block;
-        private float hintFrom;
         private float nextDistantSound;
+        private Vector3 arrivalStart;
+        private bool returnAsked;
 
         public Stage CurrentStage => stage;
 
@@ -145,6 +169,11 @@ namespace TheSpaceBetween
 
         /// <summary>How often the player has fallen in the inverted area, over all their visits to it.</summary>
         public int Falls => falls;
+
+        /// <summary>The checkpoint a fall goes back to, as its place in the list. -1 is the arrival.</summary>
+        public int Checkpoint => checkpoint;
+
+        public IReadOnlyList<BoxCollider> Checkpoints => checkpoints;
 
         //==================== LIFECYCLE =====================
         private void Awake()
@@ -159,6 +188,7 @@ namespace TheSpaceBetween
             }
 
             brain = Camera.main != null ? Camera.main.GetComponent<CinemachineBrain>() : null;
+            arrivalStart = arrival != null ? arrival.position : Vector3.zero;
             area.SetActive(false);
             viewDistortion.gameObject.SetActive(false);
 
@@ -176,7 +206,7 @@ namespace TheSpaceBetween
         {
             swap.SwapCompleted += OnSwapped;
             shaftReset.WasReset += OnShaftReset;
-            areaReset.WasReset += OnAreaReset;
+            RoomReset.Failed += OnFailed;
         }
 
         private void OnDisable()
@@ -191,10 +221,7 @@ namespace TheSpaceBetween
                 shaftReset.WasReset -= OnShaftReset;
             }
 
-            if (areaReset != null)
-            {
-                areaReset.WasReset -= OnAreaReset;
-            }
+            RoomReset.Failed -= OnFailed;
         }
 
         private void Update()
@@ -209,17 +236,26 @@ namespace TheSpaceBetween
             {
                 StartCoroutine(Pass(Stage.Inside));
             }
+            else if (stage == Stage.Closed && revealCrate == null && !Busy && player.IsGrounded && Distance(body.Anchor, returnPoint) < openWithin)
+            {
+                Open();
+            }
         }
 
         //==================== THE DISTORTION IN THE SHAFT =====================
         // Swapping back with the same crate leaves the player on the far platform, which opens nothing.
         private void OnSwapped(Swappable crate)
         {
-            if (stage != Stage.Closed || crate != revealCrate || Distance(body.Position, returnPoint) > Distance(crate.Position, returnPoint))
+            if (stage != Stage.Closed || revealCrate == null || crate != revealCrate || Distance(body.Position, returnPoint) > Distance(crate.Position, returnPoint))
             {
                 return;
             }
 
+            Open();
+        }
+
+        private void Open()
+        {
             stage = Stage.Open;
             Play(formSound);
         }
@@ -241,7 +277,9 @@ namespace TheSpaceBetween
         {
             bool open = stage == Stage.Open || stage == Stage.Passing || stage == Stage.Inside;
             float target = open ? 1f : 0f;
-            if (!Mathf.Approximately(formed, target))
+
+            // An exact comparison on purpose: MoveTowards ends exactly on the target, and "almost 1" would never let the player in.
+            if (formed != target)
             {
                 ShowEntry(Mathf.MoveTowards(formed, target, Time.deltaTime / formSeconds));
             }
@@ -263,20 +301,38 @@ namespace TheSpaceBetween
                 Play(distantSound);
             }
 
+            // The key is remembered while a fall is on its way back or a swap is under way, so it always works the first time.
+            FacilityUI ui = FacilityUI.Current;
+            if (areaReset.ResetAction.WasPressedThisFrame() && (ui == null || !ui.IsPaused))
+            {
+                returnAsked = true;
+            }
+
             if (Busy)
             {
                 return;
             }
 
-            // Moved out of the area by something else, such as a section key. A fall also leaves it for a moment, but that is
-            // already on its way back to the arrival and counts as busy.
-            if (!areaBounds.bounds.Contains(player.transform.position))
+            // Out of the area. A fall also leaves it for a moment, but that is already on its way back and counts as busy.
+            Bounds inside = areaBounds.bounds;
+            Vector3 at = player.transform.position;
+            if (!inside.Contains(at))
             {
-                PutUpright();
+                if (at.y > inside.max.y && at.x > inside.min.x && at.x < inside.max.x)
+                {
+                    // Up through the top: a fall that passed the hazard between two frames.
+                    areaReset.Fail();
+                }
+                else
+                {
+                    // Moved away by something else, such as a section key.
+                    PutUpright();
+                }
+
                 return;
             }
 
-            if (areaReset.ResetAction.WasPressedThisFrame())
+            if (returnAsked)
             {
                 StartCoroutine(Pass(Stage.Open));
             }
@@ -284,27 +340,53 @@ namespace TheSpaceBetween
             {
                 StartCoroutine(Pass(Stage.Completed));
             }
+            else
+            {
+                UpdateCheckpoint();
+            }
         }
 
-        // The area also resets once on arrival, which is part of passing through and not a fall.
-        private void OnAreaReset()
+        // Only ever forward: walking back over an earlier landing does not lose the way already made.
+        private void UpdateCheckpoint()
         {
-            if (stage == Stage.Inside)
+            if (arrival == null || !player.IsGrounded)
+            {
+                return;
+            }
+
+            for (int i = checkpoints.Count - 1; i > checkpoint; i--)
+            {
+                if (checkpoints[i] != null && checkpoints[i].bounds.Contains(body.Center))
+                {
+                    checkpoint = i;
+                    arrival.position = checkpoints[i].transform.position;
+                    return;
+                }
+            }
+        }
+
+        private void StartAtTheArrival()
+        {
+            checkpoint = -1;
+            if (arrival != null)
+            {
+                arrival.position = arrivalStart;
+            }
+        }
+
+        // One fall can touch the hazard with more than one collider; only the first touch finds the player still in play.
+        private void OnFailed(RoomReset room, string title)
+        {
+            if (room == areaReset && stage == Stage.Inside && !GameplayHold.Active)
             {
                 falls++;
-                hintFrom = Time.time;
             }
         }
 
-        /// <summary>The way back is shown for a moment after arriving and after each fall, and from the third fall on it stays.</summary>
+        /// <summary>The way back: not before the third fall, and from then on for as long as the player is in the area.</summary>
         public bool IsHintWanted(string hintName)
         {
-            if (stage != Stage.Inside)
-            {
-                return false;
-            }
-
-            return hintName == lastingHint ? falls >= fallsBeforeLastingHint : Time.time - hintFrom < hintSeconds;
+            return stage == Stage.Inside && falls >= fallsBeforeLastingHint;
         }
 
         //==================== PASSING THROUGH =====================
@@ -331,6 +413,7 @@ namespace TheSpaceBetween
             brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.Cut, 0f);
             if (entering)
             {
+                StartAtTheArrival();
                 area.SetActive(true);
                 yield return null;
                 player.GravityInverted = true;
@@ -341,11 +424,23 @@ namespace TheSpaceBetween
             {
                 LeaveArea();
                 StandAt(returnPoint.position);
+                if (faceAlongReturnPoint)
+                {
+                    // The least push the player's movement answers to: it turns them and moves them by a few millimetres.
+                    player.ScriptedMove = Mathf.Sign(returnPoint.right.x) * LeastPush;
+                    yield return null;
+                    player.ScriptedMove = null;
+                }
             }
 
             if (facing != null)
             {
                 facing.SnapTo(player.Facing.x);
+            }
+
+            if (arriveAs == Stage.Completed)
+            {
+                completedEvent?.Invoke();
             }
 
             CinemachineCamera arriving = entering ? areaCamera : gameplayCamera;
@@ -363,6 +458,10 @@ namespace TheSpaceBetween
             yield return Turn(arriving, player.transform.position, false, ui);
 
             stage = arriveAs;
+            if (entering && ui != null)
+            {
+                ui.CheckpointRoom = areaReset;
+            }
 
             // Left and right have changed places, so a direction still held from before is not followed until it is let go.
             giveUp = Time.time + HeldKeySeconds;
@@ -371,7 +470,6 @@ namespace TheSpaceBetween
                 yield return null;
             }
 
-            hintFrom = Time.time;
             nextDistantSound = Time.time + distantWait.x;
             ui?.SetCutscene(false);
         }
@@ -430,6 +528,12 @@ namespace TheSpaceBetween
 
         private void LeaveArea()
         {
+            returnAsked = false;
+            if (FacilityUI.Current != null && FacilityUI.Current.CheckpointRoom == areaReset)
+            {
+                FacilityUI.Current.CheckpointRoom = null;
+            }
+
             player.GravityInverted = false;
             viewDistortion.gameObject.SetActive(false);
             area.SetActive(false);

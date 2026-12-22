@@ -16,6 +16,10 @@ namespace TheSpaceBetween
         public const string ScreenName = "Settings";
         private const float VolumeStep = 0.05f;
 
+        // The page opens under the pointer that chose it. For this long after that, clicks on it are ignored, so the second
+        // click of a double click cannot change a setting nobody meant to touch.
+        private const float IgnoreClicksSeconds = 0.35f;
+
         private abstract class Row
         {
             public VisualElement Root;
@@ -152,10 +156,19 @@ namespace TheSpaceBetween
                 });
                 track.RegisterCallback<PointerMoveEvent>(e =>
                 {
-                    if (track.HasPointerCapture(e.pointerId))
+                    if (!track.HasPointerCapture(e.pointerId))
                     {
-                        SetFromPointer(e.localPosition.x);
+                        return;
                     }
+
+                    // The button was let go where the page could not see it, for example outside the window.
+                    if (e.pressedButtons == 0)
+                    {
+                        track.ReleasePointer(e.pointerId);
+                        return;
+                    }
+
+                    SetFromPointer(e.localPosition.x);
                 });
                 track.RegisterCallback<PointerUpEvent>(e => track.ReleasePointer(e.pointerId));
             }
@@ -225,6 +238,7 @@ namespace TheSpaceBetween
         private Resolution[] resolutions = new Resolution[0];
         private string[] resolutionNames = new string[0];
         private int selected;
+        private float shownAt;
 
         public SettingsScreen(FacilityUI ui) : base(ui, ScreenName, "fui-settings")
         {
@@ -281,6 +295,16 @@ namespace TheSpaceBetween
             back.Root.RegisterCallback<PointerEnterEvent>(_ => Select(backIndex, true));
 
             Root.Add(page);
+            Root.RegisterCallback<PointerDownEvent>(IgnoreRightAfterOpening, TrickleDown.TrickleDown);
+            Root.RegisterCallback<ClickEvent>(IgnoreRightAfterOpening, TrickleDown.TrickleDown);
+        }
+
+        private void IgnoreRightAfterOpening(EventBase e)
+        {
+            if (Time.unscaledTime - shownAt < IgnoreClicksSeconds)
+            {
+                e.StopImmediatePropagation();
+            }
         }
 
         public string SelectedRow => selected >= 0 && selected < rows.Count ? rows[selected].Name : null;
@@ -313,6 +337,7 @@ namespace TheSpaceBetween
 
         public override void OnShow()
         {
+            shownAt = Time.unscaledTime;
             resolutions = Screen.resolutions;
             var names = new List<string>();
             var unique = new List<Resolution>();

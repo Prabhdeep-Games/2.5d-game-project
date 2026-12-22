@@ -4587,48 +4587,159 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
       propertyPath: credits.Array.size
-      value: 9
+      value: 47
       objectReference: {fileID: 0}
     - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
       propertyPath: positionLostOnHazard
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
-      propertyPath: 'credits.Array.data[0]'
-      value: 'Create By:'
+      propertyPath: 'credits.Array.data[10]'
+      value: '>Texturing'
       objectReference: {fileID: 0}
     - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
-      propertyPath: 'credits.Array.data[1]'
-      value: Prabhdeep Singh Chhatwal
+      propertyPath: 'credits.Array.data[11]'
+      value: '> Lighting & Visual Effects'
       objectReference: {fileID: 0}
     - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
-      propertyPath: 'credits.Array.data[2]'
-      value: 'Game Design & Development:'
+      propertyPath: 'credits.Array.data[12]'
+      value: '> Gameplay Systems'
       objectReference: {fileID: 0}
     - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
-      propertyPath: 'credits.Array.data[3]'
-      value: Prabhdeep Singh Chhatwal
+      propertyPath: 'credits.Array.data[13]'
+      value: '> Story & Direction'
       objectReference: {fileID: 0}
     - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
-      propertyPath: 'credits.Array.data[4]'
-      value: Game Design
+      propertyPath: 'credits.Array.data[14]'
+      value: '# Concept Artist'
       objectReference: {fileID: 0}
     - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
-      propertyPath: 'credits.Array.data[5]'
-      value: Programming
+      propertyPath: 'credits.Array.data[15]'
+      value: Kristina Lyan
       objectReference: {fileID: 0}
     - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
-      propertyPath: 'credits.Array.data[6]'
-      value: Level Design
+      propertyPath: 'credits.Array.data[16]'
+      value: '# Character Modeling'
       objectReference: {fileID: 0}
     - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
-      propertyPath: 'credits.Array.data[7]'
-      value: Environment Design
+      propertyPath: 'credits.Array.data[17]'
+      value: 'Protagonist: Prabhdeep Singh Chhatwal'
       objectReference: {fileID: 0}
     - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
-      propertyPath: 'credits.Array.data[8]'
-      value: 3D Modelling Character Design Animation Lighting & Visual Effects Gameplay
-        Systems Story & Direction
+      propertyPath: 'credits.Array.data[18]'
+      value: 'Venus Fly Trap (Mysterious flying beast): Ivan Dragnov'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[19]'
+      value: '# Animation'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[20]'
+      value: Mixamo
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[21]'
+      value: '# Voice Performance'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[22]'
+      value: Vrinda Shastri
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[23]'
+      value: '# Music'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[24]'
+      value: 'Epidemic Sound:'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[25]'
+      value: APEX by Lennon Hutton
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[26]'
+      value: "Orbit 404 by P\xD8W"
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[27]'
+      value: 'Pixabay:'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[28]'
+      value: leberch
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[29]'
+      value: '# Audio'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[30]'
+      value: 'Freesound, CC BY 4.0:'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[31]'
+      value: Male jumping and landing by pekena_larva
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[32]'
+      value: 'Pixabay:'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[33]'
+      value: Footsteps Cellar by freesound_community
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[34]'
+      value: Glass Shattering by DRAGON-STUDIO
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[35]'
+      value: Glass Shatter by Universfield
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[36]'
+      value: Public Announcement Chime by VoiceBosch
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[37]'
+      value: Radio Static by freesound_community
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[38]'
+      value: Drone Fly by klemenflerin
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[39]'
+      value: Button Press by DRAGON-STUDIO
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[40]'
+      value: 'Material Design, CC BY 4.0:'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[41]'
+      value: Sounds by Google
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[42]'
+      value: '# Font'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[43]'
+      value: '1001 Fonts:'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[44]'
+      value: Bloody Terror
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[45]'
+      value: '## The Space Between'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[46]'
+      value: Thank you for playing.
       objectReference: {fileID: 0}
     - target: {fileID: 9010164657312294542, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
       propertyPath: m_Name

@@ -14,6 +14,8 @@ namespace TheSpaceBetween
     /// It never crushes anything. It waits while a body is in its way, or while a rider would be pushed into
     /// a ceiling, and continues when the way is clear.
     ///
+    /// A body whose own gravity is turned over (the player in an inverted part of a level) rides on the underside instead.
+    ///
     /// It runs before the player's movement each frame, so a rider moves with it and then walks on it.
     /// </summary>
     [DefaultExecutionOrder(-50)]
@@ -162,7 +164,8 @@ namespace TheSpaceBetween
             return loopDirection > 0f ? 1f : 0f;
         }
 
-        // Everything movable whose collider reaches into a thin zone just above the top face.
+        // Everything movable whose collider reaches into a thin zone just above the top face, or just under the bottom face for a
+        // body that stands the other way up.
         private void FindRiders()
         {
             riders.Clear();
@@ -173,7 +176,14 @@ namespace TheSpaceBetween
             }
 
             Bounds bounds = box.bounds;
-            Vector3 center = new Vector3(bounds.center.x, bounds.max.y + RiderProbeHeight * 0.5f, bounds.center.z);
+            FindRiders(bounds, bounds.max.y + RiderProbeHeight * 0.5f, false);
+            FindRiders(bounds, bounds.min.y - RiderProbeHeight * 0.5f, true);
+            riderCount = riders.Count;
+        }
+
+        private void FindRiders(Bounds bounds, float height, bool upsideDown)
+        {
+            Vector3 center = new Vector3(bounds.center.x, height, bounds.center.z);
             Vector3 halfExtents = new Vector3(bounds.extents.x - RiderProbeInset, RiderProbeHeight * 0.5f, bounds.extents.z - RiderProbeInset);
             int count = Physics.OverlapBoxNonAlloc(center, halfExtents, riderBuffer, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
 
@@ -192,10 +202,14 @@ namespace TheSpaceBetween
                     continue;
                 }
 
+                // Something upright that passes underneath is not standing on the platform.
+                if (upsideDown != (swappable != null && swappable.GravityInverted))
+                {
+                    continue;
+                }
+
                 riders.Add(owner);
             }
-
-            riderCount = riders.Count;
         }
 
         private bool IsBlocked(Vector3 delta)
