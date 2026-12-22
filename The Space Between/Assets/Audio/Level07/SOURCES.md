@@ -57,3 +57,6 @@ No credit is required; naming the authors is a courtesy. The public MP3 previews
 
 What was done to them: the start softened, low and high tones cut, darker echoes and a long dark hall added (synthetic), so
 they sound far away. 48 kHz mono, 16-bit.
+
+On 22 Dec 2026 the quiet start (28 to 183 ms) of the 20 `SCR_Step_` files was cut, so each one begins with the scream itself and is
+heard in the same moment as the faces appear. Their loudness is unchanged.
