@@ -155,6 +155,7 @@ GameObject:
   - component: {fileID: 5344194489500951072}
   - component: {fileID: 7252502000856948392}
   - component: {fileID: 7815076255648844094}
+  - component: {fileID: 5093585534108078569}
   m_Layer: 0
   m_Name: Facility UI
   m_TagString: Untagged
@@ -241,9 +242,55 @@ MonoBehaviour:
   continueMessage: RECONSTRUCTING SPATIAL DATA
   menuMessage: RESTORING SYSTEMS
   creditsHeading: The Space Between
-  credits: []
+  credits:
+  - '# Created by'
+  - Prabhdeep Singh Chhatwal
+  - '# Game Design & Development'
+  - Prabhdeep Singh Chhatwal
+  - '> Game Design'
+  - '> Programming'
+  - '> In-House Tooling'
+  - '> Level Design'
+  - '> Environment Design'
+  - '> 3D Modelling'
+  - '> Lighting & Visual Effects'
+  - '> Gameplay Systems'
+  - '> Story & Direction'
+  - '# Concept Artist'
+  - Kristina Lyan
+  - '# Character Modeling'
+  - 'Protagonist: Prabhdeep Singh Chhatwal'
+  - 'Venus Fly Trap (Mysterious flying beast): Ivan Dragnov'
+  - '# Animation'
+  - Mixamo
+  - '# Voice Performance'
+  - Vrinda Shastri
+  - '# Music'
+  - 'Epidemic Sound:'
+  - APEX by Lennon Hutton
+  - "Orbit 404 by P\xD8W"
+  - 'Pixabay:'
+  - leberch
+  - '# Audio'
+  - 'Freesound, CC BY 4.0:'
+  - Male jumping and landing by pekena_larva
+  - 'Pixabay:'
+  - Footsteps Cellar by freesound_community
+  - Glass Shattering by DRAGON-STUDIO
+  - Glass Shatter by Universfield
+  - Public Announcement Chime by VoiceBosch
+  - Radio Static by freesound_community
+  - Drone Fly by klemenflerin
+  - Button Press by DRAGON-STUDIO
+  - 'Material Design, CC BY 4.0:'
+  - Sounds by Google
+  - '# Font'
+  - '1001 Fonts:'
+  - Bloody Terror
+  - '## The Space Between'
+  - Thank you for playing.
   emptyCreditsNote: Credits to follow
-  creditsSpeed: 45
+  creditsSpeed: 55
   playerPrefab: {fileID: 3574210914401960407, guid: 6f5439247e5947040809a0a9635ce952, type: 3}
   observationPrefab: {fileID: 1499652634611928549, guid: 0ccd78719ad99e746b0b9468d4e0ad78, type: 3}
   interfaceSource: {fileID: 8117650101204340040}
@@ -255,3 +302,86 @@ MonoBehaviour:
   positionLostClip: {fileID: 8300000, guid: 11612fc2e9ef33f4882da52073bdf00d, type: 3}
   logActions: 0
   state: Idle
+--- !u!114 &5093585534108078569
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9010164657312294542}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9b267fa70efd18945aebbc0939f3c76d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.NarrationSubtitles
+  lines:
+  - clip: {fileID: 8300000, guid: 578cf923d91334a40bd7eed4f4f3d9aa, type: 3}
+    text: Transport sequence complete.
+    from: 2.55
+    to: 5.5
+  - clip: {fileID: 8300000, guid: 7bcdfa155f5fc3f41b0a5d4c782151e5, type: 3}
+    text: All containment units remain secured.
+    from: 2.55
+    to: 5.76
+  - clip: {fileID: 8300000, guid: eea5fac1080019e4abe9464e6de29b83, type: 3}
+    text: Proceeding with standard facility operations.
+    from: 2.55
+    to: 5.99
+  - clip: {fileID: 8300000, guid: 62a56db01002cc446a3ca5198526a360, type: 3}
+    text: Unauthorized movement detected.
+    from: 2.55
+    to: 5.05
+  - clip: {fileID: 8300000, guid: 002264eba49149a47a28fbab58110420, type: 3}
+    text: Access to this sector is restricted.
+    from: 2.55
+    to: 5.8
+  - clip: {fileID: 8300000, guid: be029088fcc2bbd47af5a67f64d6e91a, type: 3}
+    text: Please remain within the designated area.
+    from: 2.55
+    to: 5.83
+  - clip: {fileID: 8300000, guid: 271f3350d3248204598e3eaf2bb57d5d, type: 3}
+    text: Security lockdown has been initiated.
+    from: 2.55
+    to: 5.45
+  - clip: {fileID: 8300000, guid: c058744874bbb964592ac6d9c351a387, type: 3}
+    text: Movement outside the permitted route has been detected.
+    from: 2.55
+    to: 6.23
+  - clip: {fileID: 8300000, guid: f6e8687cff5a7734bb2f5897c72aed2d, type: 3}
+    text: Containment integrity compromised.
+    from: 2.55
+    to: 5.47
+  - clip: {fileID: 8300000, guid: 4e5e862134d1ab047abea4b77fa09a37, type: 3}
+    text: An irregularity has been detected.
+    from: 2.55
+    to: 5.05
+  - clip: {fileID: 8300000, guid: 3965e0ec90da08046b18e2bbd00b4bac, type: 3}
+    text: Containment status requires attention.
+    from: 2.55
+    to: 5.6
+  - clip: {fileID: 8300000, guid: 7aa06f189e87fdb40bf58fb1245743e2, type: 3}
+    text: Please await further instructions.
+    from: 2.55
+    to: 4.52
+  - clip: {fileID: 8300000, guid: df9b442c39c065748a96cc33d946f6bf, type: 3}
+    text: Spatial alignment error detected.
+    from: 2.55
+    to: 5.49
+  - clip: {fileID: 8300000, guid: f9d6ef1e148898b419e388e82d8de103, type: 3}
+    text: System stability is no longer guaranteed.
+    from: 2.55
+    to: 6.21
+  - clip: {fileID: 8300000, guid: 62ab611985116d448b8c775f7d1d522f, type: 3}
+    text: Restoring standard operating conditions.
+    from: 2.55
+    to: 5.57
+  - clip: {fileID: 8300000, guid: e813f1a38010c884ebc319e7c4dd4174, type: 3}
+    text: Please remain where you are.
+    from: 2.55
+    to: 5.06
+  - clip: {fileID: 8300000, guid: 337a6ba58f4a9814288d382a8b17b6de, type: 3}
+    text: Anomaly detected.
+    from: 2.55
+    to: 4.1
+  fadeInSeconds: 0.25
+  fadeOutSeconds: 0.35
