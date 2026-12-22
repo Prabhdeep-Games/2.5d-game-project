@@ -4586,8 +4586,49 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: credits.Array.size
+      value: 9
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
       propertyPath: positionLostOnHazard
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[0]'
+      value: 'Create By:'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[1]'
+      value: Prabhdeep Singh Chhatwal
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[2]'
+      value: 'Game Design & Development:'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[3]'
+      value: Prabhdeep Singh Chhatwal
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[4]'
+      value: Game Design
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[5]'
+      value: Programming
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[6]'
+      value: Level Design
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[7]'
+      value: Environment Design
+      objectReference: {fileID: 0}
+    - target: {fileID: 7815076255648844094, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
+      propertyPath: 'credits.Array.data[8]'
+      value: 3D Modelling Character Design Animation Lighting & Visual Effects Gameplay
+        Systems Story & Direction
       objectReference: {fileID: 0}
     - target: {fileID: 9010164657312294542, guid: 9667bce6c45e40743939dbcb70934899, type: 3}
       propertyPath: m_Name
