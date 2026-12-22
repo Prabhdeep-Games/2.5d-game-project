@@ -7444,6 +7444,10 @@ PrefabInstance:
       propertyPath: EmissionModule.rateOverTime.scalar
       value: 129.47475
       objectReference: {fileID: 0}
+    - target: {fileID: 5908371831410859173, guid: 20eb857666dbd374495f02250912e74e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 12.7
+      objectReference: {fileID: 0}
     - target: {fileID: 6520695752847541093, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: ShapeModule.m_Scale.x
       value: 13.886084
@@ -25345,6 +25349,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.FieldOfFacesAudio
   steps: {fileID: 1811504296}
+  skulls: {fileID: 2126988976}
   ghosts: {fileID: 931506642}
   walkClanks: []
   runClanks: []
@@ -25375,7 +25380,6 @@ MonoBehaviour:
   - {fileID: 8300000, guid: dd0dcdd63952818488a8b0fa1d20d7db, type: 3}
   - {fileID: 8300000, guid: c14b6adc292d7fa4baf868fb97fc3565, type: 3}
   - {fileID: 8300000, guid: 5371bd99429894644bd8339e1d57b7e4, type: 3}
-  stepsPerScream: 2
   stepScreamVolume: 0.128
   faintScreams: []
   faintVolume: 0.3
@@ -31818,8 +31822,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 12
   m_Type: 0
-  m_Color: {r: 0.86, g: 0.89, b: 0.91, a: 1}
-  m_Intensity: 30
+  m_Color: {r: 0.7, g: 0.76, b: 0.84, a: 1}
+  m_Intensity: 13
   m_Range: 22
   m_SpotAngle: 70
   m_InnerSpotAngle: 31.5
@@ -40316,8 +40320,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 12
   m_Type: 2
-  m_Color: {r: 0.86, g: 0.89, b: 0.91, a: 1}
-  m_Intensity: 30
+  m_Color: {r: 0.7, g: 0.76, b: 0.84, a: 1}
+  m_Intensity: 11
   m_Range: 14
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -49151,7 +49155,7 @@ MonoBehaviour:
   - {fileID: 1688299472}
   - {fileID: 370510044}
   backdrop: {fileID: 1307270370}
-  closedColor: {r: 0.17, g: 0.19, b: 0.21, a: 1}
+  closedColor: {r: 0.11, g: 0.125, b: 0.14, a: 1}
   fullAt: 0.75
   exitCamera: {fileID: 348781482}
   pullBack: 12
@@ -53558,7 +53562,13 @@ MonoBehaviour:
   fadeOutSeconds: 7
   duckTo: 0.45
   duckSeconds: 0.4
+  buildFrom: {fileID: 0}
+  buildTo: {fileID: 0}
+  quietShare: 0.2
+  muffle: {fileID: 0}
+  muffledCutoff: 900
   state: Waiting
+  built: 1
 --- !u!114 &483042092
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -81200,7 +81210,7 @@ Transform:
   m_GameObject: {fileID: 697704613}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -89.99518, y: -5.106077, z: -24}
+  m_LocalPosition: {x: -89.995575, y: -5.106077, z: -24}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -84000,7 +84010,7 @@ Transform:
   m_GameObject: {fileID: 730934009}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -89.99518, y: -5.106077, z: -24}
+  m_LocalPosition: {x: -89.995575, y: -5.106077, z: -24}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -109014,7 +109024,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: TheSpaceBetween.Runtime::TheSpaceBetween.LevelExit
   nextScene: L08_Exterior
   loadingMessage: 
-  brightTransition: 1
+  brightTransition: 0
   delaySeconds: 0.3
   player: {fileID: 0}
   used: 0
@@ -137548,8 +137558,10 @@ MonoBehaviour:
   endWalkDistance: 2
   slowing: 4
   startRadius: 8
+  ownMovement: 0
   doorBehind: {fileID: 2018218587}
   closeBehind: 1.5
+  doorOpensFirst: 0
   holdCamera: {fileID: 0}
   afterSeconds: 0.6
   stage: Waiting
@@ -138588,7 +138600,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: d97cea84cdb20cc4b929fb7134b7c7db, type: 2}
+  - {fileID: 2100000, guid: f700caef2f75f0e48b9b42d898973a24, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -150644,7 +150656,7 @@ ParticleSystem:
           inWeight: 0
           outWeight: 0
         - serializedVersion: 3
-          time: 0.25
+          time: 0.1
           value: 1
           inSlope: 0
           outSlope: 0
@@ -150966,7 +150978,7 @@ ParticleSystem:
       maxColor: {r: 1, g: 1, b: 1, a: 1}
       maxGradient:
         serializedVersion: 2
-        key0: {r: 1, g: 1, b: 1, a: 0}
+        key0: {r: 1, g: 1, b: 1, a: 0.75}
         key1: {r: 1, g: 1, b: 1, a: 1}
         key2: {r: 0, g: 0, b: 0, a: 0.85}
         key3: {r: 0, g: 0, b: 0, a: 0}
@@ -150983,7 +150995,7 @@ ParticleSystem:
         ctime6: 0
         ctime7: 0
         atime0: 0
-        atime1: 11796
+        atime1: 1966
         atime2: 36044
         atime3: 65535
         atime4: 0
@@ -159592,6 +159604,10 @@ PrefabInstance:
     - target: {fileID: 5689473131522618567, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: InitialModule.startSizeZ.minMaxState
       value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 5908371831410859173, guid: 20eb857666dbd374495f02250912e74e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 12.699999
       objectReference: {fileID: 0}
     - target: {fileID: 6520695752847541093, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: ShapeModule.m_Scale.x
@@ -172789,6 +172805,10 @@ PrefabInstance:
     - target: {fileID: 5689473131522618567, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: InitialModule.startSizeZ.minMaxState
       value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 5908371831410859173, guid: 20eb857666dbd374495f02250912e74e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 12.699999
       objectReference: {fileID: 0}
     - target: {fileID: 6520695752847541093, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: ShapeModule.m_Scale.x
@@ -186375,8 +186395,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 12
   m_Type: 0
-  m_Color: {r: 0.86, g: 0.89, b: 0.91, a: 1}
-  m_Intensity: 40
+  m_Color: {r: 0.7, g: 0.76, b: 0.84, a: 1}
+  m_Intensity: 18
   m_Range: 50
   m_SpotAngle: 55
   m_InnerSpotAngle: 24.75
@@ -191942,7 +191962,13 @@ MonoBehaviour:
   fadeOutSeconds: 2.5
   duckTo: 0.45
   duckSeconds: 0.4
+  buildFrom: {fileID: 0}
+  buildTo: {fileID: 0}
+  quietShare: 0.2
+  muffle: {fileID: 0}
+  muffledCutoff: 900
   state: Waiting
+  built: 1
 --- !u!114 &1740655632
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -194260,7 +194286,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: ccee1377020fb7640a198ec0f7974cc9, type: 2}
+  - {fileID: 2100000, guid: 0fc5548b257675341bd0b6f483fde904, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -196810,6 +196836,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 12800000, guid: 3d4a6ca96446df34dbfeec6e561d4156, type: 3}
     - target: {fileID: 1499652634611928549, guid: 0ccd78719ad99e746b0b9468d4e0ad78, type: 3}
+      propertyPath: promptSize
+      value: 0.08
+      objectReference: {fileID: 0}
+    - target: {fileID: 1499652634611928549, guid: 0ccd78719ad99e746b0b9468d4e0ad78, type: 3}
       propertyPath: fieldOfView
       value: 50
       objectReference: {fileID: 0}
@@ -197515,6 +197545,10 @@ PrefabInstance:
     - target: {fileID: 5689473131522618567, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: InitialModule.startSizeZ.minMaxState
       value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 5908371831410859173, guid: 20eb857666dbd374495f02250912e74e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 12.699999
       objectReference: {fileID: 0}
     - target: {fileID: 6520695752847541093, guid: 20eb857666dbd374495f02250912e74e, type: 3}
       propertyPath: ShapeModule.m_Scale.x
@@ -228785,7 +228819,7 @@ MonoBehaviour:
   stepsPerWave: 3
   skullsPerWave: {x: 4, y: 5}
   spacing: 0.45
-  ripple: 0.07
+  ripple: 0.02
   waveHeight: 0.79
   waveLength: 2
   lift: 0.46
