@@ -8030,15 +8030,15 @@ namespace TheSpaceBetween.Tests
             Assert.IsFalse(stand.activeInHierarchy || hand.activeInHierarchy, "The stand-in and the hand wait, hidden.");
             Assert.IsTrue(wind.isPlaying, "Outside, the wind.");
 
-            // Walking to the end of the walkway: control is taken some ten metres before the edge.
-            Teleport(new Vector3(114f, 1.0f, 0f));
+            // Walking to the end of the walkway: control is taken some fourteen metres before the edge.
+            Teleport(new Vector3(112f, 1.0f, 0f));
             yield return WaitReal(0.4f);
             Press(keyboard.dKey);
             yield return WaitRealUntil(() => director.state == UnityEngine.Playables.PlayState.Playing, 8f);
             float takenAt = X;
             yield return ReleaseAll();
             Assert.AreEqual(UnityEngine.Playables.PlayState.Playing, director.state, $"Walking on starts the Final Reveal. At {player.transform.position}");
-            Assert.That(130f - takenAt, Is.InRange(8f, 13f), $"Control is taken about ten metres before the edge: at x {takenAt:F1}.");
+            Assert.That(130f - takenAt, Is.InRange(11f, 15f), $"Control is taken about fourteen metres before the edge: at x {takenAt:F1}.");
             Assert.IsTrue(ui.IsCutscene, "As a cutscene.");
             Assert.IsTrue(player.gameObject.activeInHierarchy && player.enabled, "The protagonist walks on themselves: no stand-in for the walk.");
             Assert.IsFalse(stand.activeInHierarchy, "The stand-in waits, hidden.");
@@ -8048,6 +8048,9 @@ namespace TheSpaceBetween.Tests
             int stepsAtTakeover = steps.StepsPlayed;
             float footingAt = -1f, standInAt = -1f, hiddenAt = -1f, lastMovedAt = -1f, xAtFooting = 0f, slowest = float.MaxValue;
             float lastX = X, windowStart = 0f, windowX = X;
+            Animator walker = player.GetComponentInChildren<Animator>();
+            Transform leftToes = walker.GetBoneTransform(HumanBodyBones.LeftToes), rightToes = walker.GetBoneTransform(HumanBodyBones.RightToes), hips = walker.GetBoneTransform(HumanBodyBones.Hips);
+            float lastPace = player.Velocity.x, hardestBrake = 0f, lowestToes = float.MaxValue, lowestHips = float.MaxValue;
             bool failed = false;
 
             var cameras = new List<string>();
@@ -8082,6 +8085,17 @@ namespace TheSpaceBetween.Tests
                     }
 
                     lastX = X;
+                    if (footingAt < 0f)
+                    {
+                        hardestBrake = Mathf.Max(hardestBrake, lastPace - player.Velocity.x);
+                        lastPace = player.Velocity.x;
+                        if (t > 1.3 && t < 5.9)
+                        {
+                            lowestToes = Mathf.Min(lowestToes, Mathf.Min(leftToes.position.y, rightToes.position.y));
+                            lowestHips = Mathf.Min(lowestHips, hips.position.y);
+                        }
+                    }
+
                     if (footingAt < 0f && t - windowStart >= 0.5f)
                     {
                         if (t > 0.6)
@@ -8146,9 +8160,14 @@ namespace TheSpaceBetween.Tests
                 return t >= 15.4;
             }, 25f);
 
-            Debug.Log($"[L08 reveal] taken at x {takenAt:F2}; slowest walk {slowest:F2} m/s; last moved {lastMovedAt:F2} s; footing goes {footingAt:F2} s at x {xAtFooting:F2}; stand-in {standInAt:F2} s; hidden {hiddenAt:F2} s; steps {steps.StepsPlayed - stepsAtTakeover}");
+            Debug.Log($"[L08 reveal] taken at x {takenAt:F2}; hardest braking in one frame {hardestBrake:F2} m/s; toes down to {lowestToes:F3}, hips down to {lowestHips:F3} m; slowest walk {slowest:F2} m/s; last moved {lastMovedAt:F2} s; footing goes {footingAt:F2} s at x {xAtFooting:F2}; stand-in {standInAt:F2} s; hidden {hiddenAt:F2} s; steps {steps.StepsPlayed - stepsAtTakeover}");
             Assert.Greater(slowest, 1.2f, $"They walk on at a steady pace, without stopping: slowest {slowest:F2} m/s.");
             Assert.Less(slowest, 2.2f, $"A walk, not a run: {slowest:F2} m/s.");
+            // Before 25 Dec the run braked to the walk in one frame (4.4 m/s), and the imported walk clip dipped the body on
+            // every second step (hips down to 0.86 m, toes 4 cm into the deck), which read as step, pause, step.
+            Assert.Less(hardestBrake, 2f, $"The run eases into the walk instead of braking at once: {hardestBrake:F2} m/s in one frame.");
+            Assert.Greater(lowestToes, -0.02f, $"The feet walk on the deck, not in it: toes down to {lowestToes:F3} m.");
+            Assert.Greater(lowestHips, 0.88f, $"An even walk, without a dip on every second step: hips down to {lowestHips:F3} m.");
             Assert.Greater(steps.StepsPlayed - stepsAtTakeover, 4, "Their own footsteps are heard on the walk to the end.");
             Assert.That(xAtFooting, Is.InRange(124.8f, 129.5f), "The footing goes while they stand on the last section.");
             Assert.GreaterOrEqual(lastMovedAt, footingAt - 0.05f, $"No pause at the edge: still walking when the footing goes (last moved {lastMovedAt:F2} s, footing {footingAt:F2} s).");

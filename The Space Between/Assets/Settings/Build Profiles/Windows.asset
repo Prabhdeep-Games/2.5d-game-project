@@ -21,7 +21,7 @@ MonoBehaviour:
   m_OverrideGlobalSceneList: 1
   m_Scenes:
   - m_enabled: 1
-    m_path: Assets/Scenes/MainMenu.unity
+    m_path: Assets/Scenes/Final Levels/MainMenu.unity
   - m_enabled: 1
     m_path: Assets/Scenes/Final Levels/L00_Opening.unity
   - m_enabled: 1

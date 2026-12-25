@@ -243,14 +243,18 @@ namespace TheSpaceBetween.Tests
             yield return null;
         }
 
+        // Watched like every other frame: a frame left out here would count as one fast move of the hips.
         private IEnumerator ReleaseAll()
         {
             Release(keyboard.leftShiftKey);
             yield return null;
+            Watch();
             Release(keyboard.dKey);
             yield return null;
+            Watch();
             Release(keyboard.aKey);
             yield return null;
+            Watch();
         }
 
         private IEnumerator Tap(KeyControl key)
@@ -899,7 +903,7 @@ namespace TheSpaceBetween.Tests
                 // Shares of the clips the Animator reports. While one wall state hands over to the other, the outgoing pose is held
                 // as a still snapshot that reports no clip, so only frames with clips playing are measured.
                 float running = ClipWeight("Run") + ClipWeight("FastRun");
-                float other = ClipWeight("Walk") + ClipWeight("Fall") + ClipWeight("Idle");
+                float other = ClipWeight("Walk") + ClipWeight("Walk_SmoothLoop") + ClipWeight("Fall") + ClipWeight("Idle");
                 float total = running + other;
                 if ((driver.CurrentState == "WallRun" || driver.CurrentState == "Traverse") && total > 0.05f)
                 {
