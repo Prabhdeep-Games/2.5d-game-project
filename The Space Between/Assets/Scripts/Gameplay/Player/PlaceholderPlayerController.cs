@@ -74,6 +74,7 @@ namespace TheSpaceBetween
         private const float SlideCooldownSeconds = 0.25f;       // After a slide ends, the next one cannot start for this long.
         private const float HeadroomRadiusScale = 0.95f;        // The headroom check is slightly thinner than the body, so a wall beside it does not count.
         private const float SlideProbeLift = 0.05f;             // The check for room ahead of a slide starts this far above the floor.
+        private const float ScriptMoveSlowing = 5f;             // How fast Script Move changes the pace, per second: the same slowing as a level's walk in (WalkIn).
         private const int HeadroomBufferSize = 8;
 
         //==================== INPUT =====================
@@ -221,6 +222,9 @@ namespace TheSpaceBetween
 
         private float animationMotionX;          // Speed along X handed over by an animation's own motion, such as the landing roll.
         private int animationMotionFrame = -1;   // The frame it was handed over on.
+
+        private float? scriptedMove;             // Scripted Move.
+        private float? scriptedMoveTo;           // While Script Move is easing the pace: where it is going.
 
         private int carriedFrame = -10;          // The last frame a moving platform carried the player.
         private Vector3 carriedVelocity;         // How fast it carried them, in units per second.
@@ -441,7 +445,15 @@ namespace TheSpaceBetween
         /// of 1 walks slower), even under a control lock, and the keys themselves are ignored. Jump and slide stay locked
         /// with the lock. Null gives the keys back. Whoever sets it clears it.
         /// </summary>
-        public float? ScriptedMove { get; set; }
+        public float? ScriptedMove
+        {
+            get => scriptedMove;
+            set
+            {
+                scriptedMove = value;
+                scriptedMoveTo = null;
+            }
+        }
 
         /// <summary>While Scripted Move is set, whether it runs (the run key). Ignored otherwise.</summary>
         public bool ScriptedRun { get; set; }
@@ -452,10 +464,16 @@ namespace TheSpaceBetween
         /// <summary>Running speed in units per second (Run Speed).</summary>
         public float RunSpeed => runSpeed;
 
-        /// <summary>Scripted Move, for an event in the Inspector (for example a trigger at the start of a cutscene walk).</summary>
+        /// <summary>
+        /// Scripted Move, for an event in the Inspector (for example a trigger at the start of a cutscene walk). The pace
+        /// starts from the one the player is moving at and eases to this one, so a run slows to a walk over a few steps, as
+        /// in a level's walk in, instead of braking in a single frame while the legs are still running.
+        /// </summary>
         public void ScriptMove(float input)
         {
-            ScriptedMove = Mathf.Clamp(input, -1f, 1f);
+            float target = Mathf.Clamp(input, -1f, 1f);
+            ScriptedMove = moveSpeed > 0f ? Mathf.Clamp(Velocity.x / moveSpeed, -1f, 1f) : target;
+            scriptedMoveTo = target;
         }
 
         /// <summary>Gives the movement back to the keys after Script Move.</summary>
@@ -581,6 +599,11 @@ namespace TheSpaceBetween
             {
                 wasFrozen = true;
                 return;
+            }
+
+            if (scriptedMoveTo.HasValue && moveSpeed > 0f)
+            {
+                scriptedMove = Mathf.MoveTowards(scriptedMove ?? 0f, scriptedMoveTo.Value, ScriptMoveSlowing / moveSpeed * Time.deltaTime);
             }
 
             bool scripted = ScriptedMove.HasValue;
